@@ -1,0 +1,508 @@
+package net.netzgut.eclipse.mcp.internal.tools.read;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IPath;
+import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.debug.core.DebugPlugin;
+import org.eclipse.debug.core.ILaunch;
+import org.eclipse.debug.core.ILaunchConfiguration;
+import org.eclipse.debug.core.ILaunchConfigurationType;
+import org.eclipse.debug.core.ILaunchConfigurationWorkingCopy;
+import org.eclipse.debug.core.ILaunchManager;
+import org.eclipse.debug.core.Launch;
+import org.eclipse.jface.text.TextSelection;
+import org.eclipse.ui.IEditorPart;
+import org.eclipse.ui.IWorkbenchPage;
+import org.eclipse.ui.PartInitException;
+import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.ide.IDE;
+import org.eclipse.ui.texteditor.ITextEditor;
+import org.jspecify.annotations.NullMarked;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
+import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
+import net.netzgut.eclipse.mcp.internal.protocol.RequestMeta;
+import net.netzgut.eclipse.mcp.internal.protocol.ResourceCatalog;
+import net.netzgut.eclipse.mcp.internal.protocol.Tool;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
+import net.netzgut.eclipse.mcp.internal.settings.Settings;
+import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.tools.OutputSchemas;
+
+/// The read tools against the test workbench: real projects, markers, editors, launch configurations and processes.
+@NullMarked
+class ReadToolsTest {
+
+    private static final String JAVA_APPLICATION = "org.eclipse.jdt.launching.localJavaApplication";
+
+    private final ILaunchManager             launchManager = DebugPlugin.getDefault().getLaunchManager();
+    private final LaunchRegistry             launches      = LaunchRegistry.start(this.launchManager);
+    private final AtomicReference<Settings>  settings      = new AtomicReference<>(Settings.defaults("ws"));
+    private final Environment                environment   =
+        new Environment(this.settings::get, this.launches, "9.9.9");
+    private final List<IProject>             projects      = new ArrayList<>();
+    private final List<ILaunchConfiguration> configs       = new ArrayList<>();
+
+    @AfterEach
+    void cleanUp() throws CoreException {
+        this.launches.stop();
+        for (ILaunch launch : this.launchManager.getLaunches()) {
+            this.launchManager.removeLaunch(launch);
+        }
+
+        for (ILaunchConfiguration config : this.configs) {
+            config.delete();
+        }
+
+        for (IProject project : this.projects) {
+            project.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+        }
+    }
+
+    @Nested
+    class ServerInfo {
+
+        @Test
+        void shouldReportVersionAndTiers() throws ToolFailure {
+            // ARRANGE
+            ReadToolsTest.this.settings.set(new Settings(true,
+                                                         "ws",
+                                                         "127.0.0.1",
+                                                         5189,
+                                                         EnumSet.of(Tier.READ, Tier.BUILD),
+                                                         List.of("*"),
+                                                         List.of(),
+                                                         List.of(),
+                                                         false));
+
+            // ACT
+            JsonObject info = structured(new GetServerInfoTool(ReadToolsTest.this.environment), "{}");
+
+            // ASSERT
+            assertEquals("9.9.9", info.get("version").getAsString());
+            assertEquals(JsonParser.parseString("[\"read\",\"build\"]"), info.get("tiers"));
+            assertEquals(Protocol.VERSION, info.get("protocolVersion").getAsString());
+        }
+    }
+
+    @Nested
+    class Projects {
+
+        @Test
+        void shouldListAProjectWithItsWorkspacePath() throws CoreException, ToolFailure {
+            // ARRANGE
+            project("list-a");
+
+            // ACT
+            JsonObject result = structured(new ListProjectsTool(ReadToolsTest.this.environment), "{}");
+
+            // ASSERT
+            JsonObject entry = find(result.getAsJsonArray("projects"), "name", "list-a");
+            assertEquals("/list-a", entry.get("path").getAsString());
+            assertTrue(entry.get("open").getAsBoolean());
+        }
+
+        @Test
+        void shouldRefreshAFileWrittenOnDisk() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IProject project = project("refresh-a");
+            writeOnDisk(project, "R.txt", "r");
+
+            // ACT
+            call(new RefreshTool(ReadToolsTest.this.environment), "{\"paths\":[\"/refresh-a/R.txt\"]}");
+
+            // ASSERT
+            assertTrue(project.getFile("R.txt").exists());
+        }
+    }
+
+    @Nested
+    class Problems {
+
+        @Test
+        void shouldListAMarkerWithLineSeverityAndId() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IFile file = fileWithMarkers("problems-a");
+
+            // ACT
+            ToolResult result = call(new GetProblemsTool(ReadToolsTest.this.environment), "{\"path\":\"/problems-a\"}");
+
+            // ASSERT
+            JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+            JsonArray problems = structured.getAsJsonArray("problems");
+            assertEquals(2, problems.size());
+            JsonObject first = problems.get(0).getAsJsonObject();
+            assertEquals("error", first.get("severity").getAsString());
+            assertEquals(3, first.get("line").getAsInt());
+            assertEquals("/problems-a/P.txt", first.get("path").getAsString());
+            assertEquals("problems-a", first.get("project").getAsString());
+            assertEquals("P.txt", first.get("projectPath").getAsString());
+            assertTrue(result.text().startsWith("1 error, 1 warning in 1 file."), result.text());
+            assertTrue(file.exists());
+        }
+
+        @Test
+        void shouldFilterBySeverity() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            fileWithMarkers("problems-b");
+
+            // ACT
+            JsonObject result = structured(new GetProblemsTool(ReadToolsTest.this.environment),
+                                           "{\"path\":\"/problems-b\",\"severity\":\"error\"}");
+
+            // ASSERT
+            assertEquals(1, result.get("total").getAsInt());
+        }
+
+        @Test
+        void shouldFailForAnUnknownPath() {
+            // ACT & ASSERT
+            assertThrows(ToolFailure.class,
+                         () -> call(new GetProblemsTool(ReadToolsTest.this.environment),
+                                    "{\"path\":\"/no-such-project/x\"}"));
+        }
+
+        @Test
+        void shouldServeProblemsAsAResource() throws CoreException, IOException {
+            // ARRANGE
+            fileWithMarkers("problems-c");
+            ResourceCatalog resources = resources();
+
+            // ACT
+            ResourceCatalog.Contents contents = resources.read("eclipse://problems/problems-c");
+
+            // ASSERT
+            assertNotNull(contents);
+            JsonObject json = JsonParser.parseString(contents.text()).getAsJsonObject();
+            assertEquals(2, json.get("total").getAsInt());
+            assertNull(resources.read("eclipse://problems/no-such-project"));
+        }
+
+        @Test
+        void shouldDecodeTheProjectNameOfTheResource() throws CoreException, IOException {
+            // ARRANGE
+            fileWithMarkers("problems d \u00e4");
+
+            // ACT
+            ResourceCatalog.Contents contents = resources().read("eclipse://problems/problems%20d%20%C3%A4");
+
+            // ASSERT
+            assertNotNull(contents);
+            assertEquals(2, JsonParser.parseString(contents.text()).getAsJsonObject().get("total").getAsInt());
+        }
+
+        @Test
+        void shouldRefuseAnEncodedSlashInTheResource() {
+            assertNull(resources().read("eclipse://problems/a%2Fb"));
+        }
+
+        private IFile fileWithMarkers(String projectName) throws CoreException, IOException {
+            IProject project = project(projectName);
+            writeOnDisk(project, "P.txt", "one\ntwo\nthree\n");
+            project.refreshLocal(IResource.DEPTH_INFINITE, new NullProgressMonitor());
+            IFile file = project.getFile("P.txt");
+            marker(file, IMarker.SEVERITY_WARNING, 1, "Unused thing");
+            marker(file, IMarker.SEVERITY_ERROR, 3, "Broken thing");
+            return file;
+        }
+
+        private void marker(IFile file, int severity, int line, String message) throws CoreException {
+            IMarker marker = file.createMarker(IMarker.PROBLEM);
+            marker.setAttributes(Map.of(IMarker.SEVERITY,
+                                        severity,
+                                        IMarker.LINE_NUMBER,
+                                        line,
+                                        IMarker.MESSAGE,
+                                        message));
+        }
+    }
+
+    @Nested
+    class Editor {
+
+        @Test
+        void shouldReportTheActiveEditorAndSelection() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IProject project = project("editor-a");
+            writeOnDisk(project, "E.txt", "first line\nsecond line\n");
+            project.refreshLocal(IResource.DEPTH_INFINITE, new NullProgressMonitor());
+            IFile file = project.getFile("E.txt");
+            IEditorPart editor = onUi(() -> openWithSelection(file, 11, 6));
+
+            try {
+                // ACT
+                JsonObject result = structured(new GetEditorContextTool(ReadToolsTest.this.environment), "{}");
+
+                // ASSERT
+                JsonObject active = result.getAsJsonObject("active");
+                assertEquals("/editor-a/E.txt", active.get("path").getAsString());
+                assertEquals(2, active.get("caretLine").getAsInt());
+                assertEquals("second", active.getAsJsonObject("selection").get("text").getAsString());
+            }
+            finally {
+                onUi(() -> editor.getSite().getPage().closeEditor(editor, false));
+            }
+        }
+
+        @Test
+        void shouldServeTheActiveEditorAndSelectionAsResources() throws CoreException, IOException {
+            // ARRANGE
+            IProject project = project("editor-b");
+            writeOnDisk(project, "E.txt", "first line\nsecond line\n");
+            project.refreshLocal(IResource.DEPTH_INFINITE, new NullProgressMonitor());
+            IEditorPart editor = onUi(() -> openWithSelection(project.getFile("E.txt"), 11, 6));
+
+            try {
+                // ACT
+                ResourceCatalog.Contents active = resources().read("eclipse://editor/active");
+                ResourceCatalog.Contents selection = resources().read("eclipse://editor/selection");
+
+                // ASSERT
+                assertNotNull(active);
+                assertNotNull(selection);
+                JsonObject activeJson = JsonParser.parseString(active.text()).getAsJsonObject();
+                assertEquals("/editor-b/E.txt", activeJson.getAsJsonObject("active").get("path").getAsString());
+                assertEquals("second",
+                             JsonParser.parseString(selection.text()).getAsJsonObject().get("text").getAsString());
+            }
+            finally {
+                onUi(() -> editor.getSite().getPage().closeEditor(editor, false));
+            }
+        }
+
+        private IEditorPart openWithSelection(IFile file, int offset, int length) {
+            IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
+            try {
+                IEditorPart editor = IDE.openEditor(page, file);
+                ITextEditor textEditor = assertInstanceOf(ITextEditor.class, editor);
+                textEditor.getSelectionProvider().setSelection(new TextSelection(offset, length));
+                return editor;
+            }
+            catch (PartInitException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @Nested
+    class Launches {
+
+        @Test
+        void shouldListAConfigurationWithoutItsEnvironmentOrArguments() throws CoreException, ToolFailure {
+            // ARRANGE
+            config("Secret App", Map.of("API_TOKEN", "environment-s3cr3t"));
+
+            // ACT
+            ToolResult result = call(new ListLaunchConfigsTool(ReadToolsTest.this.environment), "{}");
+
+            // ASSERT
+            JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+            JsonObject entry = find(structured.getAsJsonArray("configurations"), "name", "Secret App");
+            assertEquals("demo", entry.get("project").getAsString());
+            assertEquals("com.example.Main", entry.get("mainClass").getAsString());
+            assertTrue(entry.get("allowed").getAsBoolean());
+            for (String secret : List.of("environment-s3cr3t", "program-s3cr3t", "vm-s3cr3t")) {
+                assertFalse(result.text().contains(secret), secret);
+                assertFalse(structured.toString().contains(secret), secret);
+            }
+        }
+
+        @Test
+        void shouldMarkAConfigurationOutsideTheAllowlist() throws CoreException, ToolFailure {
+            // ARRANGE
+            config("Production Deploy", Map.of());
+            ReadToolsTest.this.settings.set(new Settings(true,
+                                                         "ws",
+                                                         "127.0.0.1",
+                                                         5189,
+                                                         EnumSet.allOf(Tier.class),
+                                                         List.of("Test*"),
+                                                         List.of(),
+                                                         List.of(),
+                                                         false));
+
+            // ACT
+            JsonObject result = structured(new ListLaunchConfigsTool(ReadToolsTest.this.environment), "{}");
+
+            // ASSERT
+            JsonObject entry = find(result.getAsJsonArray("configurations"), "name", "Production Deploy");
+            assertFalse(entry.get("allowed").getAsBoolean());
+        }
+
+        @Test
+        void shouldListALaunchAndReadItsConsole() throws IOException, InterruptedException, ToolFailure {
+            // ARRANGE
+            String id = startProcess("echo out1; echo err1 1>&2; echo out2");
+
+            // ACT
+            JsonObject launches = structured(new ListLaunchesTool(ReadToolsTest.this.environment), "{}");
+            JsonObject console =
+                structured(new ReadConsoleTool(ReadToolsTest.this.environment), "{\"launch\":\"" + id + "\"}");
+
+            // ASSERT
+            JsonObject entry = find(launches.getAsJsonArray("launches"), "id", id);
+            assertEquals("user", entry.get("origin").getAsString());
+            assertTrue(entry.get("terminated").getAsBoolean());
+            assertEquals(0, entry.get("exitCode").getAsInt());
+            String text = console.get("text").getAsString();
+            assertTrue(text.contains("out1") && text.contains("err1") && text.contains("out2"), text);
+        }
+
+        @Test
+        void shouldContinueFromAnOffset() throws IOException, InterruptedException, ToolFailure {
+            // ARRANGE
+            String id = startProcess("echo one; echo two; echo three");
+            ReadConsoleTool tool = new ReadConsoleTool(ReadToolsTest.this.environment);
+            JsonObject first = structured(tool, "{\"launch\":\"" + id + "\",\"offset\":0,\"maxLines\":1}");
+
+            // ACT
+            JsonObject second = structured(tool,
+                                           "{\"launch\":\""
+                                                 + id
+                                                 + "\",\"offset\":"
+                                                 + first.get("nextOffset").getAsLong()
+                                                 + ",\"maxLines\":1}");
+
+            // ASSERT
+            assertEquals("one\n", first.get("text").getAsString());
+            assertEquals("two\n", second.get("text").getAsString());
+            assertTrue(second.get("more").getAsBoolean());
+        }
+
+        @Test
+        void shouldFailForAnUnknownLaunch() {
+            // ACT & ASSERT
+            assertThrows(ToolFailure.class,
+                         () -> call(new ReadConsoleTool(ReadToolsTest.this.environment), "{\"launch\":\"L999999\"}"));
+        }
+
+        private void config(String name, Map<String, String> environmentVariables) throws CoreException {
+            ILaunchConfigurationType type =
+                ReadToolsTest.this.launchManager.getLaunchConfigurationType(JAVA_APPLICATION);
+            ILaunchConfigurationWorkingCopy copy = type.newInstance(null, name);
+            copy.setAttribute("org.eclipse.jdt.launching.PROJECT_ATTR", "demo");
+            copy.setAttribute("org.eclipse.jdt.launching.MAIN_TYPE", "com.example.Main");
+            copy.setAttribute("org.eclipse.jdt.launching.PROGRAM_ARGUMENTS", "--token program-s3cr3t");
+            copy.setAttribute("org.eclipse.jdt.launching.VM_ARGUMENTS", "-Dtoken=vm-s3cr3t");
+            copy.setAttribute(ILaunchManager.ATTR_ENVIRONMENT_VARIABLES, environmentVariables);
+            ReadToolsTest.this.configs.add(copy.doSave());
+        }
+
+        /// Starts `sh -c script` as a launch the user started and waits until its output is in.
+        private String startProcess(String script) throws IOException, InterruptedException {
+            Process process = new ProcessBuilder("sh", "-c", script).start();
+            ILaunch launch = new Launch(null, ILaunchManager.RUN_MODE, null);
+            ReadToolsTest.this.launchManager.addLaunch(launch);
+            DebugPlugin.newProcess(launch, process, "test process");
+            process.waitFor();
+
+            LaunchRegistry.Entry entry = null;
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (System.nanoTime() < deadline) {
+                for (LaunchRegistry.Entry candidate : ReadToolsTest.this.launches.entries()) {
+                    if (candidate.launch() == launch) {
+                        entry = candidate;
+                    }
+                }
+                if (entry != null
+                    && launch.isTerminated()
+                    && entry.console().read(null, 100).text().lines().count() == script.split(";").length) {
+                    return entry.id();
+                }
+                Thread.sleep(20);
+            }
+            throw new IllegalStateException("The process output never arrived");
+        }
+    }
+
+    private ResourceCatalog resources() {
+        return new EclipseResources(new GetEditorContextTool(this.environment), new GetProblemsTool(this.environment));
+    }
+
+    private IProject project(String name) throws CoreException {
+        IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(name);
+        if (project.exists() == false) {
+            project.create(new NullProgressMonitor());
+        }
+        project.open(new NullProgressMonitor());
+        this.projects.add(project);
+        return project;
+    }
+
+    private static void writeOnDisk(IProject project, String relativePath, String content) throws IOException {
+        IPath location = project.getLocation();
+        assertNotNull(location);
+        Path file = location.toPath().resolve(relativePath);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+    }
+
+    private static ToolResult call(Tool tool, String arguments) throws ToolFailure {
+        RequestMeta meta = new RequestMeta(Protocol.VERSION, new JsonObject(), null, null);
+        CallContext context = CallContext.of(meta, //
+                                             _ -> {
+                                             },
+                                             () -> false);
+
+        ToolResult result = tool.call(JsonParser.parseString(arguments).getAsJsonObject(), context);
+        OutputSchemas.check(tool.definition(), result);
+
+        return result;
+    }
+
+    private static JsonObject structured(Tool tool, String arguments) throws ToolFailure {
+        ToolResult result = call(tool, arguments);
+        assertFalse(result.isError(), result.text());
+        return assertInstanceOf(JsonObject.class, result.structuredContent());
+    }
+
+    private static JsonObject find(JsonArray items, String key, String value) {
+        for (JsonElement item : items) {
+            JsonObject object = item.getAsJsonObject();
+            if (object.get(key).getAsString().equals(value)) {
+                return object;
+            }
+        }
+        throw new AssertionError("No item with " + key + "=" + value + " in " + items);
+    }
+
+    private static <T> T onUi(Supplier<T> action) {
+        AtomicReference<T> result = new AtomicReference<>();
+        PlatformUI.getWorkbench().getDisplay().syncExec(() -> result.set(action.get()));
+        return result.get();
+    }
+}

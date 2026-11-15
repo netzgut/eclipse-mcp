@@ -1,0 +1,159 @@
+# Settings
+
+Every setting is on _Preferences > MCP Server_.
+Settings apply to the current workspace only.
+Eclipse stores them in the workspace's preferences.
+The token is the exception: it lives in Eclipse's secure storage.
+
+## Server
+
+### Enable the MCP server for this workspace
+
+Starts the server in this workspace.
+It is off by defaylt until you tick it.
+A workspace that was never enabled never opens a port.
+
+After the install, a notification offers to enable it.
+
+### Label
+
+Names the handout file, `~/.eclipse-mcp/<label>.json`.
+
+The default is the name of the workspace folder.
+The file name keeps letters, digits, `.`, `_` and `-`.
+Every other character becomes `_`.
+A label needs at least one letter or digit.
+
+### Bind address
+
+The IP address the server listens on.
+The default is `127.0.0.1`, which serves this machine only.
+Host names are not accepted besides `localhost`, `127.0.0.1`, `::1` and `host.docker.internal`.
+
+`0.0.0.0` listens on every network interface.
+The server then accepts every address of this machine in the `Host` header.
+It reads those addresses once, at start.
+
+### Port
+
+The default is 5189.
+Each workspace needs its own port when several Eclipse instances run at once.
+
+When the port is taken, the server won't start.
+The access token is then replaced, because a client may have sent it to whatever holds the port.
+
+### Status
+
+Shows whether the server runs, and its URL.
+After a failed start it shows the reason.
+
+## Access
+
+### Token
+
+Every request must send it as `Authorization: Bearer <token>`.
+
+Enabling the server creates a token and stores it in the handout file.
+
+_Copy_ puts it on the clipboard.
+
+_Regenerate..._ replaces it after a confirmation, invalidating the previous one immediatly.
+Calls in flight go on.
+
+### Handout file
+
+Shows the path of the handout file.
+
+The file holds the URL and the token, for scripts such as a provisioning playbook.
+
+```json
+{
+    "label": "shop",
+    "workspace": "/Users/me/ws",
+    "url": "http://127.0.0.1:5189/mcp",
+    "port": 5189,
+    "token": "..."
+}
+```
+
+Only you can read it: the folder has mode 0700, the file 0600.
+It exists while the server runs, but survives an Eclipse shutdown, because the token stays valid.
+
+A failed start, disabling and _Stop Server_ delete it.
+
+## Permissions
+
+### Tiers
+
+Each tool belongs to one tier.
+All four tiers are on by default.
+A disabled tier's tools are not offered to the client at all.
+
+| Tier           | Allows                                                    |
+| -------------- | --------------------------------------------------------- |
+| Read           | problems, code navigation, editor context, console output |
+| Edit           | refactorings, formatting, quick fixes, opening editors    |
+| Build and test | builds, Gradle and tests                                  |
+| Launch         | starting and stopping the configurations on the allowlist |
+
+Build and test runs any code the agent wrote, on your machine.
+That includes a test, an annotation processor and a builder.
+Switch the tier off if that is not acceptable.
+
+With the tier off, read tools do not build either.
+
+With _Build Automatically_ off, their results may then be stale, but they say so.
+
+[tools.md](tools.md) lists the tools of each tier.
+
+### Launch configurations the agent may start
+
+Glob patterns of launch configuration names, one per line.
+`*` matches any run of characters, `?` exactly one character.
+
+A pattern covers the whole name and is case-sensitive.
+The default `*` allows every configuration.
+
+Every configuration in a launch group must match as well.
+The allowlist decides which configuration starts.
+
+It does not limit what code runs: the agent can edit that code.
+
+### The agent may stop launches I started
+
+The agent is always allowed stop the launches it started.
+With this on, it may also stop yours.
+It's off by default.
+
+## Advanced
+
+### Allowed Origin headers
+
+Only browser-based clients need this, such as the MCP Inspector.
+
+A request _without_ an `Origin` header is always accepted.\
+A request _with_ an origin not on the list is refused.
+
+One origin per line, as `scheme://host` or `scheme://host:port`.
+An origin carries no path.
+An allowed origin also gets CORS answers.
+
+### Path mappings
+
+Needed when the client sees other paths than Eclipse, such as a client in a container.
+One mapping per line, as `client prefix=host prefix`.
+Both sides are absolute paths, such as `/workspace=/Users/me/ws`.
+
+Most setups need no mapping.
+The server resolves a client path in this order:
+
+1. A configured mapping whose client prefix matches.
+   The longest prefix wins.
+2. A workspace path such as `/shop/src/A.java`, whose first segment names a project.
+3. Inference: a project whose folder name occurs in the path, where the file exists.
+
+Inference picks the outermost occurrence in the path.
+A tie between different files is an error that names both.
+Results then use the client's paths again.
+
+Files in a linked folder cannot be addressed.

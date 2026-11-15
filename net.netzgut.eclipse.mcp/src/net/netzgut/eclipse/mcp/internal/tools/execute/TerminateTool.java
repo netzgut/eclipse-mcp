@@ -1,0 +1,104 @@
+package net.netzgut.eclipse.mcp.internal.tools.execute;
+
+import org.eclipse.debug.core.DebugException;
+import org.jspecify.annotations.NullMarked;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
+import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
+import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.tools.Arguments;
+import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
+
+/// `terminate`: stops a launch. The agent may stop its own launches, and the user's only while the
+/// preference "The agent may stop launches I started" is on.
+@NullMarked
+public final class TerminateTool extends BaseTool {
+
+    private static final String NAME = "terminate";
+    private static final String TITLE = "Terminate Launch";
+
+    private static final String DESCRIPTION =
+        "Stops a launch by its id from launch or list_launches, and waits up to "
+        + Launches.TERMINATE_WAIT.toSeconds()
+        + " seconds for it to end. Launches the user started can only "
+        + "be stopped when the user allowed it in Preferences > MCP Server.";
+
+    private static final String INPUT_SCHEMA = """
+        {"type": "object", "properties": {
+           "launch": {"type": "string", "description": "Launch id, such as L3"}},
+         "required": ["launch"], "additionalProperties": false}
+        """;
+
+    private static final JsonObject OUTPUT_SCHEMA =
+        JsonParser.parseString("""
+        {"type": "object", "properties": {"launch": {"type": "string"}, "terminated": {"type": "boolean"},
+         "exitCode": {"type": "integer"}}, "required": ["launch", "terminated"]}
+        """).getAsJsonObject();
+
+    private final Environment environment;
+
+    public TerminateTool(Environment environment) {
+        super(NAME, TITLE, DESCRIPTION, Tier.LAUNCH, INPUT_SCHEMA, OUTPUT_SCHEMA);
+        this.environment = environment;
+    }
+
+    @Override
+    protected ToolResult run(Arguments arguments, //
+                             CallContext context) throws ToolFailure {
+        String id = arguments.string("launch");
+        LaunchRegistry.Entry entry = this.environment.launches().find(id);
+        if (entry == null) {
+            throw new ToolFailure("Unknown launch " + id + ". list_launches shows the current ids.");
+        }
+        if (entry.launch().isTerminated()) {
+            return result(entry, "%s has already ended".formatted(id));
+        }
+        if (entry.origin() == LaunchRegistry.Origin.USER
+            && this.environment.settings().get().agentMayStopUserLaunches() == false) {
+            throw new ToolFailure(("%s was started by the user. The agent may stop it only when the user turns on "
+                                   + "\"The agent may stop launches I started\" in Preferences > MCP Server.").formatted(id));
+        }
+
+        boolean ended;
+        try {
+            ended = Launches.terminate(entry.launch());
+        }
+        catch (DebugException e) {
+            throw new ToolFailure("Cannot stop %s: %s".formatted(id, e.getStatus().getMessage()));
+        }
+        if (ended == false) {
+            return new ToolResult("%s was asked to stop but is still running after %d seconds.".formatted(id,
+                                                                                                          Launches.TERMINATE_WAIT.toSeconds()),
+                                  json(entry),
+                                  true);
+        }
+        return result(entry, "Stopped " + id);
+    }
+
+    private static ToolResult result(LaunchRegistry.Entry entry, String text) {
+        Integer exitCode = entry.exitCode();
+        String full = text;
+        if (exitCode != null) {
+            full = full + " with exit code " + exitCode;
+        }
+        return ToolResult.of(full + ".", json(entry));
+    }
+
+    private static JsonObject json(LaunchRegistry.Entry entry) {
+        JsonObject json = new JsonObject();
+        json.addProperty("launch", entry.id());
+        json.addProperty("terminated", entry.launch().isTerminated());
+        Integer exitCode = entry.exitCode();
+        if (exitCode != null) {
+            json.addProperty("exitCode", exitCode);
+        }
+        return json;
+    }
+}

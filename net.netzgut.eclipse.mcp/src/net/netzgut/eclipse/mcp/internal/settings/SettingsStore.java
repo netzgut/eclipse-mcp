@@ -1,0 +1,47 @@
+package net.netzgut.eclipse.mcp.internal.settings;
+
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
+import org.jspecify.annotations.NullMarked;
+import org.osgi.service.prefs.BackingStoreException;
+
+/// Reads and writes [Settings] in the preferences of one workspace.
+@NullMarked
+public final class SettingsStore {
+
+    private static final String KEY_OFFER_SHOWN = "offerShown";
+
+    private final IEclipsePreferences node;
+    private final String              workspaceName;
+
+    /// @param node the plugin's instance-scope preference node, which Eclipse keeps per workspace
+    /// @param workspaceName the default label
+    public SettingsStore(IEclipsePreferences node, //
+                         String workspaceName) {
+        this.node = node;
+        this.workspaceName = workspaceName;
+    }
+
+    public Settings load() {
+        return Settings.read(key -> this.node.get(key, null), this.workspaceName);
+    }
+
+    public void save(Settings settings) throws BackingStoreException {
+        settings.toPreferences().forEach(this.node::put);
+        this.node.flush();
+    }
+
+    /// The settings of a workspace nobody configured.
+    public Settings defaults() {
+        return Settings.defaults(this.workspaceName);
+    }
+
+    /// Whether the offer to enable the server was shown in this workspace.
+    public boolean offerShown() {
+        return this.node.getBoolean(KEY_OFFER_SHOWN, false);
+    }
+
+    public void markOfferShown() throws BackingStoreException {
+        this.node.putBoolean(KEY_OFFER_SHOWN, true);
+        this.node.flush();
+    }
+}

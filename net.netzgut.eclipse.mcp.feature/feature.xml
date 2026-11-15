@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="net.netzgut.eclipse.mcp.feature"
+      label="MCP Server for Eclipse"
+      version="0.1.0.qualifier"
+      provider-name="Netzgut GmbH">
+
+   <description url="https://github.com/netzgut/eclipse-mcp">
+      An MCP server inside Eclipse for coding agents such as Claude Code: problems, Java code navigation,
+      refactorings, builds, JUnit runs and launches. Off until enabled per workspace; loopback and a token by
+      default.
+   </description>
+
+   <copyright>
+      Copyright 2026 Netzgut GmbH.
+   </copyright>
+
+   <!-- Shown in the install wizard, which asks to accept it -->
+   <license url="https://www.apache.org/licenses/LICENSE-2.0">
+      Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in
+      compliance with the License. You may obtain a copy of the License at
+
+      https://www.apache.org/licenses/LICENSE-2.0
+
+      Unless required by applicable law or agreed to in writing, software distributed under the License is
+      distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+      See the License for the specific language governing permissions and limitations under the License.
+   </license>
+
+   <requires>
+      <import plugin="org.eclipse.core.runtime"/>
+      <import plugin="org.eclipse.debug.core"/>
+      <import plugin="org.eclipse.debug.ui"/>
+      <import plugin="org.eclipse.jdt.core"/>
+      <import plugin="org.eclipse.jdt.core.manipulation"/>
+      <import plugin="org.eclipse.jdt.ui"/>
+      <import plugin="org.eclipse.ltk.core.refactoring"/>
+      <import plugin="org.eclipse.jdt.launching"/>
+      <import plugin="org.eclipse.jdt.junit.core"/>
+      <import plugin="org.eclipse.ui.ide"/>
+      <import plugin="com.google.gson"/>
+   </requires>
+
+   <plugin
+         id="net.netzgut.eclipse.mcp"
+         version="0.0.0"/>
+
+</feature>

@@ -1,0 +1,257 @@
+package net.netzgut.eclipse.mcp.internal;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.preferences.InstanceScope;
+import org.eclipse.debug.core.DebugPlugin;
+import org.eclipse.equinox.security.storage.SecurePreferencesFactory;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.osgi.framework.BundleActivator;
+import org.osgi.framework.BundleContext;
+
+import net.netzgut.eclipse.mcp.internal.activity.ActivityLog;
+import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
+import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.protocol.Implementation;
+import net.netzgut.eclipse.mcp.internal.protocol.McpServer;
+import net.netzgut.eclipse.mcp.internal.settings.SecureTokenSource;
+import net.netzgut.eclipse.mcp.internal.settings.Settings;
+import net.netzgut.eclipse.mcp.internal.settings.SettingsStore;
+import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.tools.TierResources;
+import net.netzgut.eclipse.mcp.internal.tools.TierTool;
+import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
+import net.netzgut.eclipse.mcp.internal.tools.WithUnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.tools.edit.OpenInEditorTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.BuildTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.LaunchTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.RunTestsTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.SyncGradleTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.TerminateTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.ApplyQuickFixTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.FindReferencesTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.FindTypesTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.FormatCodeTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetCallHierarchyTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetDefinitionTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetJavadocTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetOutlineTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetQuickFixesTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetTypeHierarchyTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.OrganizeImportsTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.RenameSymbolTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.EclipseResources;
+import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
+import net.netzgut.eclipse.mcp.internal.tools.read.GetEditorContextTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.GetProblemsTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.GetServerInfoTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.ListLaunchConfigsTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.ListLaunchesTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.ListProjectsTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.ReadConsoleTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.RefreshTool;
+
+/// Bundle lifecycle. Holds the workspace's [ServerController] and [SettingsStore], and stops the
+/// server on shutdown.
+///
+/// The server itself is started by the startup hook, after the workbench is up.
+@NullMarked
+public class Activator implements BundleActivator {
+
+    public static final String PLUGIN_ID = "net.netzgut.eclipse.mcp";
+
+    private static final String SERVER_NAME  = "eclipse-mcp";
+    private static final String INSTRUCTIONS = """
+        Tools of the Eclipse IDE for the user's workspace. Paths are absolute paths as the client sees them; \
+        workspace paths such as /project/src/A.java work as well.""";
+
+    private static volatile @Nullable Activator instance;
+
+    private @Nullable ServerController controller;
+    private @Nullable SettingsStore    settingsStore;
+    private @Nullable LaunchRegistry   launchRegistry;
+    private final ActivityLog          activityLog = new ActivityLog();
+    private String                     version     = "0.0.0";
+
+    /// The parameters of framework callbacks are `@Nullable`: the unannotated OSGi API
+    /// promises nothing.
+    @Override
+    public void start(@Nullable BundleContext context) {
+        if (context == null) {
+            throw new IllegalStateException("OSGi passes a bundle context");
+        }
+
+        this.version = context.getBundle().getVersion().toString();
+
+        instance = this;
+    }
+
+    @Override
+    public void stop(@Nullable BundleContext context) {
+        ServerController running = this.controller;
+        if (running != null) {
+            running.stop();
+        }
+
+        LaunchRegistry launches = this.launchRegistry;
+        if (launches != null) {
+            launches.stop();
+        }
+
+        instance = null;
+    }
+
+    /// The server controller of this workspace.
+    public static ServerController controller() {
+        return active().controllerInstance();
+    }
+
+    /// The settings of this workspace.
+    public static SettingsStore settings() {
+        return active().settingsInstance();
+    }
+
+    /// The recent tool calls and clients of this workspace's server.
+    public static ActivityLog activity() {
+        return active().activityLog;
+    }
+
+    /// Logs an unexpected exception to the Eclipse error log.
+    public static void logError(String message, //
+                                Throwable error) {
+        ILog.of(Activator.class) //
+            .error(message, error);
+    }
+
+    private static Activator active() {
+        Activator active = instance;
+        if (active == null) {
+            throw new IllegalStateException(PLUGIN_ID + " is not active");
+        }
+
+        return active;
+    }
+
+    private synchronized ServerController controllerInstance() {
+        ServerController existing = this.controller;
+        if (existing != null) {
+            return existing;
+        }
+
+        String workspacePath = workspaceFolder().getAbsolutePath();
+        SecureTokenSource tokens = new SecureTokenSource(SecurePreferencesFactory.getDefault(), workspacePath, true);
+        Path home = Path.of(System.getProperty("user.home"));
+        ServerController created = new ServerController(tokens,
+                                                        home,
+                                                        workspacePath,
+                                                        this::server,
+                                                        error -> logError("MCP server error", error));
+        this.controller = created;
+
+        return created;
+    }
+
+    private synchronized SettingsStore settingsInstance() {
+        SettingsStore existing = this.settingsStore;
+        if (existing != null) {
+            return existing;
+        }
+
+        SettingsStore created =
+            new SettingsStore(InstanceScope.INSTANCE.getNode(PLUGIN_ID), workspaceFolder().getName());
+        this.settingsStore = created;
+
+        return created;
+    }
+
+    /// The MCP server with every tool. The tool list follows the enabled tiers on every request.
+    private McpServer server(Settings settings) {
+        Environment environment = new Environment(() -> settingsInstance().load(), //
+                                                  launchRegistryInstance(),
+                                                  this.version);
+
+        GetEditorContextTool editorContext = new GetEditorContextTool(environment);
+        GetProblemsTool problems = new GetProblemsTool(environment);
+
+        List<TierTool> tools = List.of(new GetServerInfoTool(environment),
+                                       new ListProjectsTool(environment),
+                                       new RefreshTool(environment),
+                                       problems,
+                                       editorContext,
+                                       new FindTypesTool(environment),
+                                       new FindReferencesTool(environment),
+                                       new GetDefinitionTool(environment),
+                                       new GetTypeHierarchyTool(environment),
+                                       new GetCallHierarchyTool(environment),
+                                       new GetOutlineTool(environment),
+                                       new GetJavadocTool(environment),
+                                       new GetQuickFixesTool(environment),
+                                       new ListLaunchConfigsTool(environment),
+                                       new ListLaunchesTool(environment),
+                                       new ReadConsoleTool(environment),
+                                       new BuildTool(environment));
+
+        List<TierTool> all = new ArrayList<>(tools);
+
+        if (SyncGradleTool.isAvailable()) {
+            all.add(new SyncGradleTool(environment));
+        }
+
+        all.add(new LaunchTool(environment));
+        all.add(new TerminateTool(environment));
+        all.add(new RunTestsTool(environment));
+        all.add(new RenameSymbolTool(environment));
+        all.add(new OrganizeImportsTool(environment));
+        all.add(new FormatCodeTool(environment));
+        all.add(new ApplyQuickFixTool(environment));
+        all.add(new OpenInEditorTool(environment));
+
+        Supplier<List<String>> unsaved = () -> {
+            PathContext paths = environment.paths();
+            return UnsavedFiles.hostPaths() //
+                               .stream() //
+                               .map(paths::output) //
+                               .toList();
+        };
+
+        List<TierTool> listed = all.stream() //
+                                   .map(tool -> (TierTool) new WithUnsavedFiles(tool, unsaved)) //
+                                   .toList();
+
+        Supplier<Set<Tier>> tiers = () -> settingsInstance().load().tiers();
+
+        ToolRegistry registry = new ToolRegistry(listed, tiers);
+        TierResources resources = new TierResources(new EclipseResources(editorContext, problems), Tier.READ, tiers);
+
+        return new McpServer(new Implementation(SERVER_NAME, this.version),
+                             INSTRUCTIONS,
+                             registry,
+                             resources,
+                             this.activityLog,
+                             error -> logError("MCP tool failed", error));
+    }
+
+    private synchronized LaunchRegistry launchRegistryInstance() {
+        LaunchRegistry existing = this.launchRegistry;
+        if (existing != null) {
+            return existing;
+        }
+
+        LaunchRegistry created = LaunchRegistry.start(DebugPlugin.getDefault().getLaunchManager());
+        this.launchRegistry = created;
+        return created;
+    }
+
+    private static File workspaceFolder() {
+        return ResourcesPlugin.getWorkspace().getRoot().getLocation().toFile();
+    }
+}

@@ -1,0 +1,132 @@
+<!doctype html>
+<!-- The landing page of the update site. `just release` copies it to gh-pages and fills in @VERSION@. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP Server for Eclipse</title>
+  <meta name="description" content="Eclipse update site for the MCP Server for Eclipse: problems, Java navigation, refactoring, builds, tests and launches for coding agents.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --text: #1f2328;
+      --muted: #59636e;
+      --background: #ffffff;
+      --surface: #f6f8fa;
+      --border: #d1d9e0;
+      --link: #0969da;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --text: #e6edf3;
+        --muted: #9198a1;
+        --background: #0d1117;
+        --surface: #151b23;
+        --border: #3d444d;
+        --link: #4493f8;
+      }
+    }
+
+    body {
+      margin: 0;
+      padding: 48px 16px;
+      background: var(--background);
+      color: var(--text);
+      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    main {
+      max-width: 42rem;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2rem;
+      line-height: 1.2;
+    }
+
+    h2 {
+      margin-top: 2.5rem;
+      font-size: 1.25rem;
+    }
+
+    a {
+      color: var(--link);
+    }
+
+    code {
+      padding: 0.1em 0.35em;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .version {
+      margin: 0.25rem 0 1.5rem;
+      color: var(--muted);
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>MCP Server for Eclipse</h1>
+  <p class="version">Version @VERSION@</p>
+
+  <p>
+    An <a href="https://modelcontextprotocol.io/">MCP</a> server inside Eclipse, for coding agents such as Claude Code.
+    The agent sees compile errors, navigates the Java model, refactors, builds, runs tests and launches, within
+    limits you set per workspace.
+  </p>
+  <p>This is its Eclipse update site. Opened in a browser, it only shows this page.</p>
+
+  <h2>Requirements</h2>
+  <ul>
+    <li>Eclipse 2026-09 (4.41) or later, running on Java 25, with the Java development tools (JDT)</li>
+    <li>macOS or Linux. The server does not start on Windows.</li>
+    <li>Buildship for <code>sync_gradle</code>; the other tools work without it</li>
+    <li>An MCP client that speaks <code>2026-07-28</code>, such as a current Claude Code</li>
+  </ul>
+
+  <h2>Installation</h2>
+  <ol>
+    <li>In Eclipse, choose <em>Help &gt; Install New Software…</em></li>
+    <li><em>Add…</em> the update site <code>https://netzgut.github.io/eclipse-mcp/</code></li>
+    <li>Select <em>MCP Server for Eclipse</em> and finish the wizard.</li>
+  </ol>
+  <p>
+    Releases are PGP-signed. On the first install, Eclipse asks whether to trust the signing key. Its fingerprint is
+    <code>2965 0907 B006 5376 4FDE&nbsp;&nbsp;2A24 43F3 9FDF 926D C24B</code>.
+  </p>
+  <p>
+    The server is off until you enable it in <em>Preferences &gt; MCP Server</em>. The
+    <a href="https://github.com/netzgut/eclipse-mcp#setup">setup</a> shows how to connect a client.
+  </p>
+
+  <h2>More</h2>
+  <ul>
+    <li><a href="https://github.com/netzgut/eclipse-mcp#readme">Tools, security and documentation</a></li>
+    <li><a href="https://github.com/netzgut/eclipse-mcp/issues">Issues</a></li>
+    <li><a href="https://github.com/netzgut/eclipse-mcp">Source code</a></li>
+  </ul>
+
+  <footer>
+    <p>
+      Copyright 2026 Netzgut GmbH.
+      Licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</a>.
+    </p>
+  </footer>
+</main>
+</body>
+</html>

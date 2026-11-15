@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+
+   <!-- Starts the server when the workspace has it enabled, or offers to enable it once -->
+   <extension point="org.eclipse.ui.startup">
+      <startup class="net.netzgut.eclipse.mcp.internal.ui.StartupHook"/>
+   </extension>
+
+   <extension point="org.eclipse.ui.preferencePages">
+      <page
+            id="net.netzgut.eclipse.mcp.preferences"
+            name="MCP Server"
+            class="net.netzgut.eclipse.mcp.internal.ui.McpPreferencePage"/>
+   </extension>
+
+   <!-- The "MCP Activity" view: the last tool calls, and buttons to stop or start the server -->
+   <extension point="org.eclipse.ui.views">
+      <category id="net.netzgut.eclipse.mcp" name="MCP"/>
+      <view
+            id="net.netzgut.eclipse.mcp.activity"
+            name="MCP Activity"
+            category="net.netzgut.eclipse.mcp"
+            class="net.netzgut.eclipse.mcp.internal.ui.ActivityView"/>
+   </extension>
+
+   <!-- The status bar item: server state, port and the most recent client -->
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution locationURI="toolbar:org.eclipse.ui.trim.status">
+         <toolbar id="net.netzgut.eclipse.mcp.statusToolbar">
+            <control
+                  id="net.netzgut.eclipse.mcp.statusItem"
+                  class="net.netzgut.eclipse.mcp.internal.ui.StatusItem"/>
+         </toolbar>
+      </menuContribution>
+   </extension>
+
+</plugin>

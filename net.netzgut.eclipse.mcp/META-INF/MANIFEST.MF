@@ -1,0 +1,33 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: MCP Server for Eclipse
+Bundle-SymbolicName: net.netzgut.eclipse.mcp;singleton:=true
+Bundle-Version: 0.1.0.qualifier
+Bundle-Vendor: Netzgut GmbH
+Bundle-License: Apache-2.0
+Automatic-Module-Name: net.netzgut.eclipse.mcp
+Bundle-RequiredExecutionEnvironment: JavaSE-25
+Bundle-ActivationPolicy: lazy
+Bundle-Activator: net.netzgut.eclipse.mcp.internal.Activator
+Require-Bundle: org.eclipse.core.runtime,
+ org.eclipse.core.resources,
+ org.eclipse.equinox.preferences,
+ org.eclipse.equinox.security,
+ org.eclipse.core.filebuffers,
+ org.eclipse.text,
+ org.eclipse.debug.core,
+ org.eclipse.debug.ui,
+ org.eclipse.jdt.core,
+ org.eclipse.jdt.core.manipulation,
+ org.eclipse.ltk.core.refactoring,
+ org.eclipse.jdt.launching,
+ org.eclipse.jdt.junit.core,
+ org.eclipse.buildship.core;resolution:=optional,
+ org.eclipse.ui,
+ org.eclipse.ui.ide,
+ org.eclipse.ui.workbench.texteditor,
+ org.eclipse.jface.text,
+ org.eclipse.jface.notifications,
+ com.google.gson
+Import-Package: com.sun.net.httpserver,
+ org.jspecify.annotations;resolution:=optional
