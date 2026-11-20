@@ -21,11 +21,11 @@ import net.netzgut.eclipse.mcp.internal.paths.Location;
 public final class Problems {
 
     /// The JSON schema of [#json], to splice into an output schema.
-    public static final String SCHEMA = """
+    public static final String SCHEMA =
+        """
         {"type": "object", "properties": {%s, "line": {"type": "integer"},
          "severity": {"type": "string"}, "message": {"type": "string"}, "type": {"type": "string"},
-         "markerId": {"type": "integer"}}, "required": ["path", "severity", "message", "markerId"]}"""
-                                                                                                      .formatted(Location.SCHEMA_PROPERTIES);
+         "markerId": {"type": "integer"}}, "required": ["path", "severity", "message", "markerId"]}""".formatted(Location.SCHEMA_PROPERTIES);
 
     private static final Map<String, Integer> MIN_SEVERITY   = Map.of("error",                  //
                                                                       IMarker.SEVERITY_ERROR,
@@ -58,8 +58,7 @@ public final class Problems {
         // Static functions only
     }
 
-    /// The lowest severity a `severity` argument names: error, warning or info. Warning
-    /// when absent.
+    /// The lowest severity a `severity` argument names: error, warning or info. Warning when absent.
     public static int minimum(@Nullable String severity) {
         if (severity == null) {
             return IMarker.SEVERITY_WARNING;
@@ -68,8 +67,7 @@ public final class Problems {
         return MIN_SEVERITY.getOrDefault(severity, IMarker.SEVERITY_WARNING);
     }
 
-    /// The problems below `scope` with at least the given severity, errors first, then by path
-    /// and line.
+    /// The problems below `scope` with at least the given severity, errors first, then by path and line.
     public static List<Problem> collect(IResource scope, //
                                         int minimum,
                                         PathContext paths) throws CoreException {

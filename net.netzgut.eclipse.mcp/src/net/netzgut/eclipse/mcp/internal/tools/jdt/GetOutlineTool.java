@@ -32,10 +32,8 @@ public final class GetOutlineTool extends JdtTool {
     /// @param depth 0 for a top-level type
     /// @param line the line of the name
     /// @param endLine the last line of the declaration
-    /// @param symbol the qualified name to pass back as `symbol`; absent when it would not find the
-    ///            member
-    /// @param name without `symbol`, the name to pass back with path, line and `column`; absent
-    ///            without a name
+    /// @param symbol the qualified name to pass back as `symbol`; absent when it would not find the member
+    /// @param name without `symbol`, the name to pass back with path, line and `column`; absent without a name
     record Member(int depth,
                   String kind,
                   String signature,
@@ -48,16 +46,17 @@ public final class GetOutlineTool extends JdtTool {
                   int column) {
     }
 
-    private static final String NAME = "get_outline";
+    private static final String NAME  = "get_outline";
     private static final String TITLE = "Get Outline";
 
     private static final String DESCRIPTION =
         "Lists the types and members of a Java file in source order: kind, signature, modifiers, the line "
-        + "of the name and the last line of the declaration. Nested types are indented, and so are local and "
-        + "anonymous types in their method. Pass symbol back to the other Java tools; a member without one "
-        + "is addressed by path, line, name and column.";
+                                              + "of the name and the last line of the declaration. Nested types are indented, and so are local and "
+                                              + "anonymous types in their method. Pass symbol back to the other Java tools; a member without one "
+                                              + "is addressed by path, line, name and column.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string", "description": "Java file; absolute client path or /project/... path"},
            "cursor": {"type": "string", "description": "From a previous call, to get the next page"}},
@@ -66,15 +65,15 @@ public final class GetOutlineTool extends JdtTool {
 
     private static final JsonObject OUTPUT_SCHEMA =
         ListResult.outputSchema("members",
-        """
-            {"type": "object", "properties": {"depth": {"type": "integer"}, "kind": {"type": "string"},
-             "signature": {"type": "string"}, "qualifiedName": {"type": "string"},
-             "modifiers": {"type": "string"}, "line": {"type": "integer"}, "endLine": {"type": "integer"},
-             "symbol": {"type": "string", "description": "Pass back as symbol to address this member"},
-             "name": {"type": "string", "description": "Without symbol: pass back with path, line and column"},
-             "column": {"type": "integer", "description": "1-based character index in the line; a tab counts as one"}},
-             "required": ["depth", "kind", "signature", "qualifiedName", "line", "endLine"]}
-            """);
+                                """
+                                {"type": "object", "properties": {"depth": {"type": "integer"}, "kind": {"type": "string"},
+                                 "signature": {"type": "string"}, "qualifiedName": {"type": "string"},
+                                 "modifiers": {"type": "string"}, "line": {"type": "integer"}, "endLine": {"type": "integer"},
+                                 "symbol": {"type": "string", "description": "Pass back as symbol to address this member"},
+                                 "name": {"type": "string", "description": "Without symbol: pass back with path, line and column"},
+                                 "column": {"type": "integer", "description": "1-based character index in the line; a tab counts as one"}},
+                                 "required": ["depth", "kind", "signature", "qualifiedName", "line", "endLine"]}
+                                """);
 
     public GetOutlineTool(Environment environment) {
         super(environment, NAME, TITLE, DESCRIPTION, INPUT_SCHEMA, OUTPUT_SCHEMA);

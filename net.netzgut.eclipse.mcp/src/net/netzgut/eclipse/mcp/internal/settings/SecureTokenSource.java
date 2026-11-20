@@ -13,8 +13,7 @@ import org.jspecify.annotations.NullMarked;
 
 /// Keeps the token in Eclipse secure storage, one node per workspace.
 ///
-/// Secure storage belongs to the user, not to a workspace, so the node name is a hash of the
-/// workspace path.
+/// Secure storage belongs to the user, not to a workspace, so the node name is a hash of the workspace path.
 @NullMarked
 public final class SecureTokenSource implements TokenSource {
 
@@ -65,8 +64,7 @@ public final class SecureTokenSource implements TokenSource {
         return token;
     }
 
-    /// The first 16 hex digits of the SHA-256 of the workspace path. Node names must not
-    /// contain `/`.
+    /// The first 16 hex digits of the SHA-256 of the workspace path. Node names must not contain `/`.
     static String nodeName(String workspacePath) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

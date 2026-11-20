@@ -33,16 +33,15 @@ import net.netzgut.eclipse.mcp.internal.paths.PathMapper;
 
 /// Names, kinds and locations of Java elements as the tools report them.
 ///
-/// The qualified name has the form [net.netzgut.eclipse.mcp.internal.tools.SymbolAddress] accepts,
-/// so a result can be passed back as `symbol`.
+/// The qualified name has the form [net.netzgut.eclipse.mcp.internal.tools.SymbolAddress] accepts, so a result can be
+/// passed back as `symbol`.
 @NullMarked
 public final class JavaElements {
 
     /// Where an element is.
     ///
     /// @param place a source file, or the archive of a library type; absent when unknown
-    /// @param entry the class file inside the archive, such as `java/util/List.class`; absent for a
-    ///            source
+    /// @param entry the class file inside the archive, such as `java/util/List.class`; absent for a source
     /// @param clientPath false when `place` is a path on the Eclipse host that no mapping covers
     public record Where(@Nullable Location place, //
                         @Nullable String entry,
@@ -53,10 +52,8 @@ public final class JavaElements {
 
     /// An element as reported.
     ///
-    /// @param symbol the qualified name to pass back as `symbol`; absent when it would not find the
-    ///            element again
-    /// @param name the name to pass back with path, line and column when `symbol` is absent; absent
-    ///            without a name
+    /// @param symbol the qualified name to pass back as `symbol`; absent when it would not find the element again
+    /// @param name the name to pass back with path, line and column when `symbol` is absent; absent without a name
     /// @param line 1-based line of the element's name, 0 when the source is unknown
     /// @param column 1-based character index of the name in its line, 0 when unknown
     public record Located(String kind,
@@ -139,7 +136,8 @@ public final class JavaElements {
     }
 
     /// The JSON schema of [Located#json], to splice into an output schema.
-    public static final String SCHEMA = """
+    public static final String SCHEMA =
+        """
         {"type": "object", "properties": {"kind": {"type": "string"},
          "qualifiedName": {"type": "string", "description": "For display; pass symbol back, not this"},
          "signature": {"type": "string"}, %s,
@@ -149,8 +147,7 @@ public final class JavaElements {
          "symbol": {"type": "string", "description": "Pass back as symbol to address this element"},
          "name": {"type": "string", "description": "Without symbol: pass back with path, line and column"},
          "column": {"type": "integer", "description": "1-based character index in the line; a tab counts as one"},
-         "library": {"type": "boolean"}}, "required": ["kind", "qualifiedName", "signature"]}"""
-                                                                                                .formatted(Location.SCHEMA_PROPERTIES);
+         "library": {"type": "boolean"}}, "required": ["kind", "qualifiedName", "signature"]}""".formatted(Location.SCHEMA_PROPERTIES);
 
     /// The open Java projects of the workspace.
     public static IJavaProject[] javaProjects() throws JavaModelException {
@@ -182,7 +179,9 @@ public final class JavaElements {
             line = lines.line(root, offset);
             column = offset - lines.start(root, line) + 1;
         }
+
         String name = element.getElementName();
+
         return new Located(kind(element),
                            qualifiedName(element),
                            signature(element),
@@ -194,9 +193,8 @@ public final class JavaElements {
                            name.isEmpty() ? null : name);
     }
 
-    /// Whether [#qualifiedName] finds the element again when passed as `symbol`: a named type that
-    /// is neither local nor anonymous, or a field or method of one. Not a lambda, initializer,
-    /// variable or type parameter.
+    /// Whether [#qualifiedName] finds the element again when passed as `symbol`: a named type that is neither local nor
+    /// anonymous, or a field or method of one. Not a lambda, initializer, variable or type parameter.
     public static boolean roundTrips(IJavaElement element) {
         try {
             return switch (element) {
@@ -219,8 +217,7 @@ public final class JavaElements {
         }
     }
 
-    /// The compilation unit or class file of an element, absent for a project, a package or
-    /// a library.
+    /// The compilation unit or class file of an element, absent for a project, a package or a library.
     public static @Nullable ITypeRoot typeRoot(IJavaElement element) {
         if (element instanceof ITypeRoot root) {
             return root;
@@ -250,9 +247,8 @@ public final class JavaElements {
         return null;
     }
 
-    /// The qualified name: `com.x.Foo`, `com.x.Foo#bar(String, int)` or `com.x.Foo#field`. A local
-    /// variable or type parameter is named within its declaring member, such as
-    /// `com.x.Foo#bar(String) who`.
+    /// The qualified name: `com.x.Foo`, `com.x.Foo#bar(String, int)` or `com.x.Foo#field`. A local variable or type
+    /// parameter is named within its declaring member, such as `com.x.Foo#bar(String) who`.
     public static String qualifiedName(IJavaElement element) {
         return switch (element) {
             case IType type -> type.getFullyQualifiedName('.');
@@ -268,8 +264,8 @@ public final class JavaElements {
         };
     }
 
-    /// The kind of element: class, interface, enum, record, annotation, method, constructor, field,
-    /// enum constant, parameter, local variable, and others.
+    /// The kind of element: class, interface, enum, record, annotation, method, constructor, field, enum constant,
+    /// parameter, local variable, and others.
     public static String kind(IJavaElement element) {
         try {
             return switch (element) {
@@ -300,8 +296,8 @@ public final class JavaElements {
         }
     }
 
-    /// A short signature: `bar(String, int) : boolean` for a method, `count : int` for a field, the
-    /// simple name for a type.
+    /// A short signature: `bar(String, int) : boolean` for a method, `count : int` for a field, the simple name for
+    /// a type.
     public static String signature(IJavaElement element) {
         try {
             return switch (element) {
@@ -326,8 +322,7 @@ public final class JavaElements {
         }
     }
 
-    /// The parameter types of a method as simple names without type arguments, such as
-    /// `String, List`.
+    /// The parameter types of a method as simple names without type arguments, such as `String, List`.
     public static String parameters(IMethod method) {
         List<String> names = new ArrayList<>();
         for (String type : method.getParameterTypes()) {
@@ -337,8 +332,8 @@ public final class JavaElements {
         return String.join(", ", names);
     }
 
-    /// A type signature as a simple name without type arguments, such as `List[]` for
-    /// `QList<QString;>;[]`. A nested type gives its own name: `Entry` for `Ljava.util.Map$Entry;`.
+    /// A type signature as a simple name without type arguments, such as `List[]` for `QList<QString;>;[]`. A nested
+    /// type gives its own name: `Entry` for `Ljava.util.Map$Entry;`.
     public static String simpleType(String signature) {
         String erased = Signature.getTypeErasure(signature);
         String name = Signature.toString(erased);
@@ -356,8 +351,8 @@ public final class JavaElements {
         return base.substring(dot + 1) + suffix;
     }
 
-    /// The member the element belongs to: the element itself for a member, the declaring member of
-    /// a local variable, the method around a lambda. Absent outside every member.
+    /// The member the element belongs to: the element itself for a member, the declaring member of a local variable,
+    /// the method around a lambda. Absent outside every member.
     public static @Nullable IMember enclosingMember(IJavaElement element) {
         IJavaElement current = element;
         while (current != null) {
@@ -365,14 +360,17 @@ public final class JavaElements {
                 case IMethod method when method.isLambdaMethod() -> {
                     current = current.getParent();
                 }
+
                 case IMember member -> {
                     return member;
                 }
+
                 default -> {
                     current = current.getParent();
                 }
             }
         }
+
         return null;
     }
 

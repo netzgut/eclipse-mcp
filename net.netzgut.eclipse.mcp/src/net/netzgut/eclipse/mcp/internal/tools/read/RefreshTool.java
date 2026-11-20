@@ -28,16 +28,17 @@ import net.netzgut.eclipse.mcp.internal.tools.Page;
 @NullMarked
 public final class RefreshTool extends BaseTool {
 
-    private static final String NAME = "refresh";
+    private static final String NAME  = "refresh";
     private static final String TITLE = "Refresh";
 
     private static final String DESCRIPTION =
         "Makes Eclipse pick up files changed on disk and waits for the build that follows. Other tools do "
-        + "this for the folders that hold code, so call it only to refresh something else, such as a whole "
-        + "project after a git checkout or build output. Without paths it refreshes every open project "
-        + "completely.";
+                                              + "this for the folders that hold code, so call it only to refresh something else, such as a whole "
+                                              + "project after a git checkout or build output. Without paths it refreshes every open project "
+                                              + "completely.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "paths": {"type": "array", "items": {"type": "string"},
                      "description": "Files or folders to refresh; absolute client paths or /project/... paths"}},

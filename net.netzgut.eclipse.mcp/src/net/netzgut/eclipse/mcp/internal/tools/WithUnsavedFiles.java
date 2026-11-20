@@ -14,11 +14,10 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 import net.netzgut.eclipse.mcp.internal.settings.Tier;
 
-/// A tool whose successful results name the files with unsaved changes in an editor, as every
-/// result must.
+/// A tool whose successful results name the files with unsaved changes in an editor, as every result must.
 ///
-/// Tools that list them themselves, with paths in the call's own form, keep their list. Every other
-/// result gets `unsavedFiles` and a text line, and the output schema declares the property.
+/// Tools that list them themselves, with paths in the call's own form, keep their list. Every other result gets
+/// `unsavedFiles` and a text line, and the output schema declares the property.
 @NullMarked
 public final class WithUnsavedFiles implements TierTool {
 
@@ -32,8 +31,7 @@ public final class WithUnsavedFiles implements TierTool {
     private final Supplier<List<String>> unsavedFiles;
     private final ToolDefinition         definition;
 
-    /// @param unsavedFiles the paths of files with unsaved changes, asked after each
-    ///            successful call
+    /// @param unsavedFiles the paths of files with unsaved changes, asked after each successful call
     public WithUnsavedFiles(TierTool tool, Supplier<List<String>> unsavedFiles) {
         this.tool = tool;
         this.unsavedFiles = unsavedFiles;

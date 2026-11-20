@@ -60,8 +60,7 @@ import net.netzgut.eclipse.mcp.internal.tools.read.ListProjectsTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.ReadConsoleTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.RefreshTool;
 
-/// Bundle lifecycle. Holds the workspace's [ServerController] and [SettingsStore], and stops the
-/// server on shutdown.
+/// Bundle lifecycle. Holds the workspace's [ServerController] and [SettingsStore], and stops the server on shutdown.
 ///
 /// The server itself is started by the startup hook, after the workbench is up.
 @NullMarked
@@ -70,7 +69,8 @@ public class Activator implements BundleActivator {
     public static final String PLUGIN_ID = "net.netzgut.eclipse.mcp";
 
     private static final String SERVER_NAME  = "eclipse-mcp";
-    private static final String INSTRUCTIONS = """
+    private static final String INSTRUCTIONS =
+        """
         Tools of the Eclipse IDE for the user's workspace. Paths are absolute paths as the client sees them; \
         workspace paths such as /project/src/A.java work as well.""";
 
@@ -82,8 +82,7 @@ public class Activator implements BundleActivator {
     private final ActivityLog          activityLog = new ActivityLog();
     private String                     version     = "0.0.0";
 
-    /// The parameters of framework callbacks are `@Nullable`: the unannotated OSGi API
-    /// promises nothing.
+    /// The parameters of framework callbacks are `@Nullable`: the unannotated OSGi API promises nothing.
     @Override
     public void start(@Nullable BundleContext context) {
         if (context == null) {

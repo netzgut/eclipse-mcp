@@ -11,23 +11,22 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// How a call names a Java symbol: a name on a line of a file, or a qualified name.
 ///
-/// - [AtLine]: `path`, `line` and `name`, plus `column` when the name occurs more than once on the
-///   line.
-/// - [Qualified]: `symbol`, such as `com.x.Foo`, `com.x.Foo#bar`, `com.x.Foo#bar(String, int)` or
-///   `com.x.Foo#count` for a field. A type without a package is looked up by its simple name.
+/// - [AtLine]: `path`, `line` and `name`, plus `column` when the name occurs more than once on the line.
+/// - [Qualified]: `symbol`, such as `com.x.Foo`, `com.x.Foo#bar`, `com.x.Foo#bar(String, int)` or `com.x.Foo#count` for
+///   a field. A type without a package is looked up by its simple name.
 @NullMarked
 public sealed interface SymbolAddress {
 
     /// The input schema properties of a symbol address, to splice into a tool's schema.
     String SCHEMA_PROPERTIES =
         """
-            "symbol": {"type": "string",
-                       "description": "Qualified name, such as com.x.Foo, com.x.Foo#bar, com.x.Foo#bar(String, int) or com.x.Foo#field. Alternative to path, line and name"},
-            "path": {"type": "string", "description": "File containing the symbol; absolute client path or /project/... path"},
-            "line": {"type": "integer", "minimum": 1, "description": "1-based line on which the name occurs"},
-            "name": {"type": "string", "description": "The symbol's name as written on that line, such as greet"},
-            "column": {"type": "integer", "minimum": 1,
-                       "description": "A column within the name, only needed when the name occurs twice on the line. 1-based character index in the line; a tab counts as one"}""";
+        "symbol": {"type": "string",
+                   "description": "Qualified name, such as com.x.Foo, com.x.Foo#bar, com.x.Foo#bar(String, int) or com.x.Foo#field. Alternative to path, line and name"},
+        "path": {"type": "string", "description": "File containing the symbol; absolute client path or /project/... path"},
+        "line": {"type": "integer", "minimum": 1, "description": "1-based line on which the name occurs"},
+        "name": {"type": "string", "description": "The symbol's name as written on that line, such as greet"},
+        "column": {"type": "integer", "minimum": 1,
+                   "description": "A column within the name, only needed when the name occurs twice on the line. 1-based character index in the line; a tab counts as one"}""";
 
     /// A name on a line of a file.
     ///
@@ -150,8 +149,8 @@ public sealed interface SymbolAddress {
         }
     }
 
-    /// A parameter type reduced for comparison: no whitespace, no type arguments, no package,
-    /// varargs as an array. `java.util.List<String>...` becomes `List[]`.
+    /// A parameter type reduced for comparison: no whitespace, no type arguments, no package, varargs as an array.
+    /// `java.util.List<String>...` becomes `List[]`.
     static String simpleType(String type) {
         StringBuilder erased = new StringBuilder();
         int depth = 0;

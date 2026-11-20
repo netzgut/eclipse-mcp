@@ -18,8 +18,8 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// Runs code on Eclipse's UI thread with a time limit.
 ///
-/// A busy UI thread, for example one stuck in a long operation, must not hold an MCP call forever. A
-/// modal dialog does not block: the UI thread keeps processing queued work while it is open.
+/// A busy UI thread, for example one stuck in a long operation, must not hold an MCP call forever. A modal dialog does
+/// not block: the UI thread keeps processing queued work while it is open.
 @NullMarked
 public final class Ui {
 
@@ -33,12 +33,10 @@ public final class Ui {
 
     /// The value `action` computes on the UI thread.
     ///
-    /// An action that has not started when the wait runs out never runs: the caller can say nothing
-    /// was done. An action that has started cannot be stopped; the caller then waits as long again,
-    /// and after that the outcome is unknown.
+    /// An action that has not started when the wait runs out never runs: the caller can say nothing was done. An action
+    /// that has started cannot be stopped; the caller then waits as long again, and after that the outcome is unknown.
     ///
-    /// @throws ToolFailure when the workbench is not running or shutting down, or the UI thread does
-    ///             not answer
+    /// @throws ToolFailure when the workbench is not running or shutting down, or the UI thread does not answer
     public static <T> T call(Supplier<T> action, //
                              Duration wait) throws ToolFailure {
         if (PlatformUI.isWorkbenchRunning() == false) {

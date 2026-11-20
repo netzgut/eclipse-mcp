@@ -32,19 +32,18 @@ import org.eclipse.debug.core.model.IThread;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-/// Gives every launch a stable id such as `L3`, records whether the agent or the user started it,
-/// and keeps its console output.
+/// Gives every launch a stable id such as `L3`, records whether the agent or the user started it, and keeps its console
+/// output.
 ///
-/// A launch the registry sees appear counts as the user's. The launch tool marks its own with
-/// [#markAgent] right after starting it. Ids are not reused while Eclipse runs.
+/// A launch the registry sees appear counts as the user's. The launch tool marks its own with [#markAgent] right after
+/// starting it. Ids are not reused while Eclipse runs.
 ///
-/// Eclipse removes a terminated launch when the next one starts, by default. The registry keeps the
-/// last [#KEPT_REMOVED] removed agent launches for [#KEEP_REMOVED_FOR], so the agent can still read
-/// why a launch ended after it restarted it. Removed user launches are dropped.
+/// Eclipse removes a terminated launch when the next one starts, by default. The registry keeps the last
+/// [#KEPT_REMOVED] removed agent launches for [#KEEP_REMOVED_FOR], so the agent can still read why a launch ended after
+/// it restarted it. Removed user launches are dropped.
 ///
-/// The console output comes from a listener on each process's streams. Eclipse's own console turns
-/// off the buffering of those streams, so reading them later finds nothing; the listener sees
-/// every chunk.
+/// The console output comes from a listener on each process's streams. Eclipse's own console turns off the buffering of
+/// those streams, so reading them later finds nothing; the listener sees every chunk.
 @NullMarked
 public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetListener {
 
@@ -56,8 +55,8 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
 
     /// A launch with its id and origin.
     ///
-    /// @param removed Eclipse no longer lists the launch; the registry keeps an agent launch for a
-    ///            while after that, so its console output stays readable
+    /// @param removed Eclipse no longer lists the launch; the registry keeps an agent launch for a while after that, so
+    ///            its console output stays readable
     public record Entry(String id, int number, ILaunch launch, Origin origin, ConsoleBuffer console, boolean removed) {
 
         /// The name of the launch configuration, absent for a launch without one.
@@ -70,8 +69,7 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
             return configuration.getName();
         }
 
-        /// The exit code of the first process, once every process ended. Absent before, or without
-        /// a process.
+        /// The exit code of the first process, once every process ended. Absent before, or without a process.
         public @Nullable Integer exitCode() {
             List<ProcessState> processes = processes();
             if (processes.isEmpty() || this.launch.isTerminated() == false) {
@@ -101,8 +99,7 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
             return states;
         }
 
-        /// The first suspended thread of the launch, such as one stopped at a breakpoint. Absent
-        /// when none is.
+        /// The first suspended thread of the launch, such as one stopped at a breakpoint. Absent when none is.
         public @Nullable Suspension suspension() {
             for (IDebugTarget target : this.launch.getDebugTargets()) {
                 try {
@@ -192,8 +189,8 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
 
     /// Marks a launch as started by the agent, and registers it if it is new.
     ///
-    /// A launch Eclipse already removed is never registered again: a kept removed entry is marked
-    /// instead, and an unknown removed launch is kept as a removed agent launch.
+    /// A launch Eclipse already removed is never registered again: a kept removed entry is marked instead, and an
+    /// unknown removed launch is kept as a removed agent launch.
     public synchronized Entry markAgent(ILaunch launch) {
         Entry existing = this.entries.get(launch);
         if (existing == null) {
@@ -353,8 +350,7 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
         return entry;
     }
 
-    /// Hooks every process of the launch not hooked yet. One without streams yet is tried
-    /// again later.
+    /// Hooks every process of the launch not hooked yet. One without streams yet is tried again later.
     private void hookAll(ILaunch launch, //
                          ConsoleBuffer console) {
         for (IProcess process : launch.getProcesses()) {
@@ -364,9 +360,8 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
         }
     }
 
-    /// Copies what the streams hold so far and listens for more, under each stream monitor's lock.
-    /// The monitor appends and notifies under the same lock, so no output falls between the copy and
-    /// the listener.
+    /// Copies what the streams hold so far and listens for more, under each stream monitor's lock. The monitor appends
+    /// and notifies under the same lock, so no output falls between the copy and the listener.
     ///
     /// @return false when the process has no streams yet
     private static boolean hook(IProcess process, ConsoleBuffer console) {

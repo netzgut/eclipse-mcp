@@ -38,30 +38,37 @@ public final class ListProjectsTool extends BaseTool {
     private record Project(String name, String path, boolean open, List<String> kinds) {
     }
 
-    private static final String NAME = "list_projects";
+    private static final String NAME  = "list_projects";
     private static final String TITLE = "List Projects";
 
     private static final String DESCRIPTION =
         "Lists the projects of the Eclipse workspace: name, path, whether open, and kind (java, gradle, "
-        + "maven). Paths are in the client's form when a path mapping is set; otherwise workspace paths.";
+                                              + "maven). Paths are in the client's form when a path mapping is set; otherwise workspace paths.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "cursor": {"type": "string", "description": "From a previous call, to get the next page"}},
          "additionalProperties": false}
         """;
 
     private static final JsonObject OUTPUT_SCHEMA =
-        ListResult.outputSchema("projects", """
-        {"type": "object", "properties": {"name": {"type": "string"}, "path": {"type": "string"},
-         "open": {"type": "boolean"}, "kinds": {"type": "array", "items": {"type": "string"}}},
-         "required": ["name", "path", "open", "kinds"]}
-        """);
+        ListResult.outputSchema("projects",
+                                """
+                                {"type": "object", "properties": {"name": {"type": "string"}, "path": {"type": "string"},
+                                 "open": {"type": "boolean"}, "kinds": {"type": "array", "items": {"type": "string"}}},
+                                 "required": ["name", "path", "open", "kinds"]}
+                                """);
 
     private final Environment environment;
 
     public ListProjectsTool(Environment environment) {
-        super(NAME, TITLE, DESCRIPTION, Tier.READ, INPUT_SCHEMA, OUTPUT_SCHEMA);
+        super(NAME, //
+              TITLE,
+              DESCRIPTION,
+              Tier.READ,
+              INPUT_SCHEMA,
+              OUTPUT_SCHEMA);
         this.environment = environment;
     }
 

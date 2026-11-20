@@ -10,8 +10,8 @@ import org.jspecify.annotations.NullMarked;
 
 /// Waits for JDT's search indexes.
 ///
-/// Quick fixes and Organize Imports look up types without waiting. Right after a project or a JDK
-/// was added, they miss every type that is not indexed yet, such as `java.util.ArrayList`.
+/// Quick fixes and Organize Imports look up types without waiting. Right after a project or a JDK was added, they miss
+/// every type that is not indexed yet, such as `java.util.ArrayList`.
 @NullMarked
 public final class JavaIndexes {
 

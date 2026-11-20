@@ -4,8 +4,8 @@ import java.util.List;
 
 import org.jspecify.annotations.NullMarked;
 
-/// Glob matching for the launch allowlist: `*` matches any run of characters, `?` exactly one.
-/// Matching is case-sensitive and covers the whole name. Spaces around a pattern do not count.
+/// Glob matching for the launch allowlist: `*` matches any run of characters, `?` exactly one. Matching is
+/// case-sensitive and covers the whole name. Spaces around a pattern do not count.
 @NullMarked
 public final class Globs {
 
@@ -16,9 +16,8 @@ public final class Globs {
 
     /// Whether the pattern, without surrounding spaces, matches the whole name.
     ///
-    /// Only the last `*` is ever retried: on a mismatch, the pattern resumes after it, one name
-    /// character later. That bounds the work by the pattern length times the name length,
-    /// never exponential.
+    /// Only the last `*` is ever retried: on a mismatch, the pattern resumes after it, one name character later. That
+    /// bounds the work by the pattern length times the name length, never exponential.
     public static boolean matches(String pattern, String name) {
         String glob = pattern.strip();
         int p = 0;

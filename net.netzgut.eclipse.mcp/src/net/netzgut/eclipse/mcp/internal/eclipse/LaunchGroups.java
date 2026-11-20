@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
 
 /// Eclipse's launch groups: a configuration that starts other configurations.
 ///
-/// Eclipse keeps the children in attributes such as `org.eclipse.debug.core.launchGroup.0.name`. The
-/// class that reads them is internal, so this class reads the attributes itself.
+/// Eclipse keeps the children in attributes such as `org.eclipse.debug.core.launchGroup.0.name`. The class that reads
+/// them is internal, so this class reads the attributes itself.
 @NullMarked
 public final class LaunchGroups {
 
@@ -40,6 +40,7 @@ public final class LaunchGroups {
 
             int index = Integer.parseInt(matcher.group(1));
             String value = String.valueOf(attribute.getValue());
+
             if (matcher.group(2).equals("name")) {
                 names.put(index, value);
             }
@@ -53,9 +54,8 @@ public final class LaunchGroups {
         return List.copyOf(names.values());
     }
 
-    /// The names of every configuration a launch of `configuration` starts, itself included,
-    /// through nested groups. A name without a configuration is included, so the caller can
-    /// refuse it.
+    /// The names of every configuration a launch of `configuration` starts, itself included, through nested groups. A
+    /// name without a configuration is included, so the caller can refuse it.
     public static Set<String> members(ILaunchConfiguration configuration) throws CoreException {
         Set<String> members = new LinkedHashSet<>();
         collect(configuration, members);

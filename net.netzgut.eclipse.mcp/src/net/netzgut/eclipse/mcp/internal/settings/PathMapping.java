@@ -3,8 +3,7 @@ package net.netzgut.eclipse.mcp.internal.settings;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-/// A configured prefix pair: a path below `clientPrefix` on the client is the same path below
-/// `hostPrefix` here.
+/// A configured prefix pair: a path below `clientPrefix` on the client is the same path below `hostPrefix` here.
 ///
 /// Example: `/workspace` on the client and `/Users/me/dev/workspace` on the host.
 @NullMarked

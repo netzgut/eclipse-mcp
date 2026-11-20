@@ -25,7 +25,8 @@ import net.netzgut.eclipse.mcp.internal.tools.Page;
 public final class ListLaunchesTool extends BaseTool {
 
     /// The schema properties [#addState] writes, to splice into an object schema.
-    static final String STATE_SCHEMA = """
+    static final String STATE_SCHEMA =
+        """
         "processes": {"type": "array", "items": {"type": "object", "properties": {
            "label": {"type": "string"}, "terminated": {"type": "boolean"}, "exitCode": {"type": "integer"}},
            "required": ["label", "terminated"]}},
@@ -33,30 +34,32 @@ public final class ListLaunchesTool extends BaseTool {
          "suspendedThread": {"type": "string"},
          "suspendedAt": {"type": "string", "description": "The top stack frame of the suspended thread"}""";
 
-    private static final String NAME = "list_launches";
+    private static final String NAME  = "list_launches";
     private static final String TITLE = "List Launches";
 
     private static final String DESCRIPTION =
         "Lists the launches Eclipse knows, oldest first: id (such as L3, for read_console and terminate), "
-        + "configuration, mode, whether the agent or the user started it, whether it ended, the exit code "
-        + "of each process, and whether a debug launch is suspended, such as at a breakpoint.";
+                                              + "configuration, mode, whether the agent or the user started it, whether it ended, the exit code "
+                                              + "of each process, and whether a debug launch is suspended, such as at a breakpoint.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "cursor": {"type": "string", "description": "From a previous call, to get the next page"}},
          "additionalProperties": false}
         """;
 
-    private static final JsonObject OUTPUT_SCHEMA =
-        ListResult.outputSchema("launches", """
-        {"type": "object", "properties": {"id": {"type": "string"}, "configuration": {"type": "string"},
-         "mode": {"type": "string"}, "origin": {"type": "string", "enum": ["agent", "user"]},
-         "terminated": {"type": "boolean", "description": "Every process of the launch ended"},
-         "exitCode": {"type": "integer", "description": "Of the first process"}, %s,
-         "removed": {"type": "boolean",
-                     "description": "Gone from Eclipse's launch list; the console is kept for a while"}},
-         "required": ["id", "mode", "origin", "terminated"]}
-        """.formatted(STATE_SCHEMA));
+    private static final JsonObject OUTPUT_SCHEMA = ListResult.outputSchema("launches",
+                                                                            """
+                                                                            {"type": "object", "properties": {"id": {"type": "string"}, "configuration": {"type": "string"},
+                                                                             "mode": {"type": "string"}, "origin": {"type": "string", "enum": ["agent", "user"]},
+                                                                             "terminated": {"type": "boolean", "description": "Every process of the launch ended"},
+                                                                             "exitCode": {"type": "integer", "description": "Of the first process"}, %s,
+                                                                             "removed": {"type": "boolean",
+                                                                                         "description": "Gone from Eclipse's launch list; the console is kept for a while"}},
+                                                                             "required": ["id", "mode", "origin", "terminated"]}
+                                                                            """
+           .formatted(STATE_SCHEMA));
 
     private final Environment environment;
 
@@ -134,8 +137,7 @@ public final class ListLaunchesTool extends BaseTool {
         }
     }
 
-    /// The state for a text line: suspended where, and the exit codes when there are
-    /// several processes.
+    /// The state for a text line: suspended where, and the exit codes when there are several processes.
     static String stateText(LaunchRegistry.Entry entry) {
         List<String> parts = new ArrayList<>();
         LaunchRegistry.Suspension suspension = entry.suspension();

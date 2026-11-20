@@ -17,22 +17,21 @@ import net.netzgut.eclipse.mcp.internal.settings.PathMapping;
 
 /// Maps paths between the client's view of the file system and the host's.
 ///
-/// A client in a container sees `/workspace/mycreon/src/A.java` where Eclipse has
-/// `/Users/me/ws/mycreon/src/A.java`. [#resolve] turns a client path into a host path in this order:
+/// A client in a container sees `/workspace/mycreon/src/A.java` where Eclipse has `/Users/me/ws/mycreon/src/A.java`.
+/// [#resolve] turns a client path into a host path in this order:
 ///
 /// 1. A configured [PathMapping] whose client prefix matches. The longest prefix wins.
 /// 2. A workspace path such as `/mycreon/src/A.java`, whose first segment is a project name.
-/// 3. Inference: every project whose folder name occurs in the path is a candidate. The outermost
-///    occurrence wins, because a container mounts a root with the projects right below it. The file
-///    must exist there; a missing file is an error, never a match deeper in the path. Among
-///    candidates at that position whose file exists, the one that matches the most trailing segments
-///    of its project location wins. That keeps `/workspace/.worktrees/x/mycreon` apart from
-///    `/workspace/mycreon`. On a tie, the candidate whose implied client root covers more open
-///    projects wins. That keeps `/workspace/mycreon` apart from a worktree of it, which would imply
-///    `/workspace` = the worktree. A remaining tie between different files is an error naming them.
+/// 3. Inference: every project whose folder name occurs in the path is a candidate. The outermost occurrence wins,
+///    because a container mounts a root with the projects right below it. The file must exist there; a missing file is
+///    an error, never a match deeper in the path. Among candidates at that position whose file exists, the one that
+///    matches the most trailing segments of its project location wins. That keeps `/workspace/.worktrees/x/mycreon`
+///    apart from `/workspace/mycreon`. On a tie, the candidate whose implied client root covers more open projects wins.
+///    That keeps `/workspace/mycreon` apart from a worktree of it, which would imply `/workspace` = the worktree. A
+///    remaining tie between different files is an error naming them.
 ///
-/// Inference also yields a [View], the prefix pair it implies. [#toOutput] uses the views of a
-/// request to write result paths in the client's form.
+/// Inference also yields a [View], the prefix pair it implies. [#toOutput] uses the views of a request to write result
+/// paths in the client's form.
 @NullMarked
 public final class PathMapper {
 
@@ -41,8 +40,8 @@ public final class PathMapper {
                           String location) {
     }
 
-    /// A prefix pair: below `clientPrefix` on the client is below `hostPrefix` on the host. Empty
-    /// prefixes mean both sides see the same paths.
+    /// A prefix pair: below `clientPrefix` on the client is below `hostPrefix` on the host. Empty prefixes mean both
+    /// sides see the same paths.
     public record View(String clientPrefix, //
                        String hostPrefix) {
     }
@@ -130,8 +129,8 @@ public final class PathMapper {
         return infer(path, segments);
     }
 
-    /// A host path in the best known form: the client form through the request's views or the
-    /// configured mappings, else a workspace path `/project/...`, else the host path itself.
+    /// A host path in the best known form: the client form through the request's views or the configured mappings, else
+    /// a workspace path `/project/...`, else the host path itself.
     public Output toOutput(String hostPath, List<View> requestViews) {
         String path = normalize(hostPath);
         for (View view : requestViews) {
@@ -184,8 +183,7 @@ public final class PathMapper {
         return null;
     }
 
-    /// @param position the index of the client segment that is the project folder; smaller is
-    ///            further out
+    /// @param position the index of the client segment that is the project folder; smaller is further out
     private record Candidate(String hostPath, //
                              Project project,
                              int position,
@@ -308,9 +306,9 @@ public final class PathMapper {
                + "Preferences > MCP Server.";
     }
 
-    /// How many open projects lie below the host prefix the candidate implies. A client root that
-    /// shows more of the workspace is the likelier one: it breaks a tie between a repository and its
-    /// worktree, which both match `/workspace/mycreon/...`.
+    /// How many open projects lie below the host prefix the candidate implies. A client root that shows more of the
+    /// workspace is the likelier one: it breaks a tie between a repository and its worktree, which both
+    /// match `/workspace/mycreon/...`.
     private int coverage(Candidate candidate) {
         String hostPrefix = candidate.view().hostPrefix();
         return (int) this.projects.stream() //
@@ -318,8 +316,8 @@ public final class PathMapper {
                                   .count();
     }
 
-    /// The candidate where client segment `index` is the project folder. Its score is the number of
-    /// trailing location segments the client path repeats before that index.
+    /// The candidate where client segment `index` is the project folder. Its score is the number of trailing location
+    /// segments the client path repeats before that index.
     private Candidate candidate(Project project, List<String> location, List<String> client, int index) {
         int score = 0;
         while (index - score >= 0
@@ -363,8 +361,8 @@ public final class PathMapper {
         return innermost;
     }
 
-    /// Whether two path segments name the same folder. macOS stores names decomposed (NFD), while a
-    /// client in a container usually sends them composed (NFC), so `Müller` is compared in one form.
+    /// Whether two path segments name the same folder. macOS stores names decomposed (NFD), while a client in a
+    /// container usually sends them composed (NFC), so `Müller` is compared in one form.
     private static boolean sameName(String a, //
                                     String b) {
         return a.equals(b) || composed(a).equals(composed(b));
@@ -386,8 +384,8 @@ public final class PathMapper {
         return joined;
     }
 
-    /// The part of `path` below `prefix`, empty for the prefix itself, absent when `path` is not
-    /// below it. Compares whole segments: `/ws` is a prefix of `/ws/a`, not of `/wsx`.
+    /// The part of `path` below `prefix`, empty for the prefix itself, absent when `path` is not below it. Compares
+    /// whole segments: `/ws` is a prefix of `/ws/a`, not of `/wsx`.
     static @Nullable String rest(String path, //
                                  String prefix) {
         if (prefix.isEmpty() || prefix.equals("/")) {

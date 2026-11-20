@@ -9,13 +9,11 @@ import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 
-/// An Eclipse progress monitor that also reports to the MCP client and counts a client cancellation
-/// as cancel.
+/// An Eclipse progress monitor that also reports to the MCP client and counts a client cancellation as cancel.
 ///
-/// Everything goes to the job's own monitor too, so the Progress view shows the same. Reports to the
-/// client at most every 250 ms, the first one at once. A change in between is not sent on its own;
-/// the next report carries the latest task, subtask and work. The message is the current task
-/// and subtask.
+/// Everything goes to the job's own monitor too, so the Progress view shows the same. Reports to the client at most
+/// every 250 ms, the first one at once. A change in between is not sent on its own; the next report carries the latest
+/// task, subtask and work. The message is the current task and subtask.
 @NullMarked
 final class ProgressBridge implements IProgressMonitor {
 

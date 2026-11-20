@@ -8,8 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.google.gson.JsonObject;
 
-/// What a running request can see of its caller: the request's `_meta`, progress reporting
-/// and cancellation.
+/// What a running request can see of its caller: the request's `_meta`, progress reporting and cancellation.
 @NullMarked
 public interface CallContext {
 
@@ -18,8 +17,8 @@ public interface CallContext {
 
     /// Reports progress to the client.
     ///
-    /// Sends nothing when the request carried no progress token. Drops a value that does not exceed
-    /// the last one sent, because progress must increase.
+    /// Sends nothing when the request carried no progress token. Drops a value that does not exceed the last one sent,
+    /// because progress must increase.
     ///
     /// @param progress the work done so far
     /// @param total the total work, absent when unknown
@@ -34,8 +33,7 @@ public interface CallContext {
     /// A context that hands progress notifications to `sink` as complete JSON-RPC notifications.
     ///
     /// @param meta the request's `_meta`
-    /// @param sink receives each `notifications/progress` message; the transport writes it to the
-    ///            stream
+    /// @param sink receives each `notifications/progress` message; the transport writes it to the stream
     /// @param cancelled answers whether the client gave up
     static CallContext of(RequestMeta meta, //
                           Consumer<JsonObject> sink,

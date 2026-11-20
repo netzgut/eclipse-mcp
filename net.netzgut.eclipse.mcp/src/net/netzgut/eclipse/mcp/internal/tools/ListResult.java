@@ -15,13 +15,11 @@ import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 
-/// Builds the result of a tool that returns a list: compact text for the model and matching
-/// structured content.
+/// Builds the result of a tool that returns a list: compact text for the model and matching structured content.
 ///
-/// The text has a summary line, one line per item, and then notes: a truncation with the cursor to
-/// continue, files with unsaved editor changes, and anything else the tool adds. The structured
-/// content has the items under a tool-specific key plus `total`, and when present `nextCursor`,
-/// `unsavedFiles` and `notes`. [#outputSchema] describes it.
+/// The text has a summary line, one line per item, and then notes: a truncation with the cursor to continue, files with
+/// unsaved editor changes, and anything else the tool adds. The structured content has the items under a tool-specific
+/// key plus `total`, and when present `nextCursor`, `unsavedFiles` and `notes`. [#outputSchema] describes it.
 @NullMarked
 public final class ListResult<T> {
 
@@ -49,19 +47,20 @@ public final class ListResult<T> {
     public static JsonObject outputSchema(String itemsKey, //
                                           String itemSchema) {
         return JsonParser.parseString("""
-            {
-              "type": "object",
-              "properties": {
-                "%s": { "type": "array", "items": %s },
-                "total": { "type": "integer", "description": "Number of items in the full list" },
-                "nextCursor": { "type": "string", "description": "Pass as cursor to get the next page" },
-                "unsavedFiles": { "type": "array", "items": { "type": "string" },
-                                  "description": "Files with unsaved changes in an editor" },
-                "notes": { "type": "array", "items": { "type": "string" } }
-              },
-              "required": ["%s", "total"]
-            }
-            """.formatted(itemsKey, itemSchema, itemsKey)).getAsJsonObject();
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "%s": { "type": "array", "items": %s },
+                                          "total": { "type": "integer", "description": "Number of items in the full list" },
+                                          "nextCursor": { "type": "string", "description": "Pass as cursor to get the next page" },
+                                          "unsavedFiles": { "type": "array", "items": { "type": "string" },
+                                                            "description": "Files with unsaved changes in an editor" },
+                                          "notes": { "type": "array", "items": { "type": "string" } }
+                                        },
+                                        "required": ["%s", "total"]
+                                      }
+                                      """
+               .formatted(itemsKey, itemSchema, itemsKey)).getAsJsonObject();
     }
 
     public ListResult<T> line(Function<T, String> itemLine) {

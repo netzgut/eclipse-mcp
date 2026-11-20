@@ -17,12 +17,11 @@ import org.jspecify.annotations.NullMarked;
 /// @param bindAddress the address the server listens on
 /// @param port the TCP port, or 0 for any free port
 /// @param token the bearer token every request must carry
-/// @param allowedHosts host names accepted in the `Host` header, without port; IP literals in the
-///            form of [#canonicalHost], so `::1` and `0:0:0:0:0:0:0:1` are the same host
-/// @param allowedOrigins `Origin` values accepted, such as `http://localhost:6274`; a request
-///            without `Origin` is always accepted
-/// @param keepAliveInterval how often an open event stream gets a comment line; a failed write
-///            cancels the request
+/// @param allowedHosts host names accepted in the `Host` header, without port; IP literals in the form of
+///            [#canonicalHost], so `::1` and `0:0:0:0:0:0:0:1` are the same host
+/// @param allowedOrigins `Origin` values accepted, such as `http://localhost:6274`; a request without `Origin` is always
+///            accepted
+/// @param keepAliveInterval how often an open event stream gets a comment line; a failed write cancels the request
 @NullMarked
 public record TransportConfig(InetAddress bindAddress,
                               int port,
@@ -46,11 +45,10 @@ public record TransportConfig(InetAddress bindAddress,
         allowedOrigins = Set.copyOf(allowedOrigins);
     }
 
-    /// The standard configuration: the local host names plus the bind address, and the given
-    /// origins.
+    /// The standard configuration: the local host names plus the bind address, and the given origins.
     ///
-    /// A wildcard bind address such as `0.0.0.0` allows every address of the machine's network
-    /// interfaces as they are at start: a client may reach the server through any of them.
+    /// A wildcard bind address such as `0.0.0.0` allows every address of the machine's network interfaces as they are at
+    /// start: a client may reach the server through any of them.
     public static TransportConfig of(InetAddress bindAddress, int port, String token, Set<String> allowedOrigins) {
         Set<String> hosts = new HashSet<>(LOCAL_HOSTS);
         hosts.add(bindAddress.getHostAddress());
@@ -84,8 +82,8 @@ public record TransportConfig(InetAddress bindAddress,
                                    this.keepAliveInterval);
     }
 
-    /// A host in comparable form: lower case, an IP literal in Java's full notation without a
-    /// scope. `::1` and `0:0:0:0:0:0:0:1` give the same value. A name stays a name.
+    /// A host in comparable form: lower case, an IP literal in Java's full notation without a scope. `::1` and
+    /// `0:0:0:0:0:0:0:1` give the same value. A name stays a name.
     static String canonicalHost(String host) {
         String lower = host.toLowerCase(Locale.ROOT);
         if (lower.indexOf(':') < 0 && lower.matches("[0-9.]+") == false) {

@@ -39,29 +39,28 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `launch`: starts a launch configuration on the allowlist and returns its launch id at once.
 ///
-/// With `restart`, the agent's running launches of the same configuration are stopped first. A Java
-/// configuration whose project has compile errors is refused: Eclipse would ask the user in
-/// a dialog.
+/// With `restart`, the agent's running launches of the same configuration are stopped first. A Java configuration whose
+/// project has compile errors is refused: Eclipse would ask the user in a dialog.
 @NullMarked
 public final class LaunchTool extends BaseTool {
 
     private static final String PRIVATE_ATTRIBUTE = "org.eclipse.debug.ui.private";
 
-    /// One lock per configuration name, so two restarts of it do not interleave their stop
-    /// and start.
+    /// One lock per configuration name, so two restarts of it do not interleave their stop and start.
     private static final Map<String, Object> RESTARTS = new ConcurrentHashMap<>();
 
-    private static final String NAME = "launch";
+    private static final String NAME  = "launch";
     private static final String TITLE = "Launch";
 
     private static final String DESCRIPTION =
         "Starts a run configuration from list_launch_configs and returns its launch id, such as L4, at once. "
-        + "read_console follows its output, terminate stops it. Only configurations on the launch allowlist "
-        + "(Preferences > MCP Server) may be started. restart stops this configuration's running launches "
-        + "that the agent started first. Refused while the project has compile errors. In debug mode the "
-        + "user's breakpoints apply, and a launch may stop at one until the user resumes it.";
+                                              + "read_console follows its output, terminate stops it. Only configurations on the launch allowlist "
+                                              + "(Preferences > MCP Server) may be started. restart stops this configuration's running launches "
+                                              + "that the agent started first. Refused while the project has compile errors. In debug mode the "
+                                              + "user's breakpoints apply, and a launch may stop at one until the user resumes it.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "configuration": {"type": "string", "description": "Name of the launch configuration"},
            "mode": {"type": "string", "enum": ["run", "debug"], "description": "Default run"},
@@ -71,13 +70,14 @@ public final class LaunchTool extends BaseTool {
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {"launch": {"type": "string"}, "configuration": {"type": "string"},
-         "mode": {"type": "string"}, "stopped": {"type": "array", "items": {"type": "string"},
-         "description": "Launch ids stopped by restart"},
-         "members": {"type": "array", "items": {"type": "string"},
-         "description": "Launch ids a launch group started"}},
-         "required": ["launch", "configuration", "mode"]}
-        """).getAsJsonObject();
+                               {"type": "object", "properties": {"launch": {"type": "string"}, "configuration": {"type": "string"},
+                                "mode": {"type": "string"}, "stopped": {"type": "array", "items": {"type": "string"},
+                                "description": "Launch ids stopped by restart"},
+                                "members": {"type": "array", "items": {"type": "string"},
+                                "description": "Launch ids a launch group started"}},
+                                "required": ["launch", "configuration", "mode"]}
+                               """)
+                  .getAsJsonObject();
 
     private final Environment environment;
 
@@ -178,8 +178,7 @@ public final class LaunchTool extends BaseTool {
         return ToolResult.error("Starting %s was stopped before it finished.".formatted(name));
     }
 
-    /// Marks the launches a group started as the agent's: new launches of the
-    /// group's configurations.
+    /// Marks the launches a group started as the agent's: new launches of the group's configurations.
     private List<String> markGroupMembers(ILaunch group, Set<String> members, Set<ILaunch> before) {
         List<String> ids = new ArrayList<>();
         for (ILaunch launch : DebugPlugin.getDefault().getLaunchManager().getLaunches()) {
@@ -280,8 +279,7 @@ public final class LaunchTool extends BaseTool {
         return project;
     }
 
-    /// Stops the running launches of the configuration that the agent started, and returns
-    /// their ids.
+    /// Stops the running launches of the configuration that the agent started, and returns their ids.
     private List<String> stopAgentLaunches(ILaunchConfiguration configuration) throws ToolFailure {
         List<String> stopped = new ArrayList<>();
         for (LaunchRegistry.Entry entry : this.environment.launches().entries()) {

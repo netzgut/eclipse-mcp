@@ -20,20 +20,20 @@ import net.netzgut.eclipse.mcp.internal.settings.Tier;
 import net.netzgut.eclipse.mcp.internal.tools.EditResult;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `format_code`: formats a Java file, or a range of its lines, with the project's
-/// formatter settings.
+/// `format_code`: formats a Java file, or a range of its lines, with the project's formatter settings.
 @NullMarked
 public final class FormatCodeTool extends JdtTool {
 
-    private static final String NAME = "format_code";
+    private static final String NAME  = "format_code";
     private static final String TITLE = "Format Code";
 
     private static final String DESCRIPTION =
         "Formats a Java file, or the lines from startLine to endLine, with the formatter settings of its "
-        + "project, as Source > Format does. The change is saved and can be undone with Edit > Undo in "
-        + "Eclipse. Returns the diff. Refused when the file has unsaved changes in Eclipse.";
+                                              + "project, as Source > Format does. The change is saved and can be undone with Edit > Undo in "
+                                              + "Eclipse. Returns the diff. Refused when the file has unsaved changes in Eclipse.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string", "description": "Java file; absolute client path or /project/... path"},
            "startLine": {"type": "integer", "minimum": 1, "description": "First line to format; default the whole file"},

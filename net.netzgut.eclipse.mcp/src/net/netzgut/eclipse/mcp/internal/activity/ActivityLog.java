@@ -21,11 +21,9 @@ import net.netzgut.eclipse.mcp.internal.protocol.Exchange;
 import net.netzgut.eclipse.mcp.internal.protocol.Implementation;
 import net.netzgut.eclipse.mcp.internal.protocol.McpServer;
 
-/// The server's recent activity, in memory: the last [#CAPACITY] tool calls and the clients seen
-/// lately.
+/// The server's recent activity, in memory: the last [#CAPACITY] tool calls and the clients seen lately.
 ///
-/// Listeners run on the request's thread after every change; a UI listener hands the update to its
-/// own thread.
+/// Listeners run on the request's thread after every change; a UI listener hands the update to its own thread.
 @NullMarked
 public final class ActivityLog implements McpServer.Observer {
 
@@ -75,13 +73,12 @@ public final class ActivityLog implements McpServer.Observer {
             this.clients.merge(client, //
                                ended,
                                (seen, now) -> now.isAfter(seen) ? now : seen);
+
             String tool = exchange.tool();
             if (tool != null) {
-                String arguments = "{}";
                 JsonObject given = exchange.arguments();
-                if (given != null) {
-                    arguments = cut(given.toString());
-                }
+                String arguments = given != null ? cut(given.toString()) //
+                                                 : "{}";
 
                 this.calls.addFirst(new Call(exchange.started(),
                                              client,
@@ -107,7 +104,9 @@ public final class ActivityLog implements McpServer.Observer {
 
     /// The clients seen within [#RECENT], most recent first, such as `claude-code 2.1.316`.
     public synchronized List<String> recentClients() {
-        Instant since = this.clock.instant().minus(RECENT);
+        Instant since = this.clock.instant() //
+                                  .minus(RECENT);
+
         List<Map.Entry<String, Instant>> recent = new ArrayList<>();
         for (var entry : this.clients.entrySet()) {
             if (entry.getValue().isAfter(since)) {

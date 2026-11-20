@@ -23,16 +23,17 @@ public final class ReadConsoleTool extends BaseTool {
 
     static final int DEFAULT_LINES = 200;
 
-    private static final String NAME = "read_console";
+    private static final String NAME  = "read_console";
     private static final String TITLE = "Read Console";
 
     private static final String DESCRIPTION =
         "Reads the console output of a launch, standard output and error interleaved. Without offset it "
-        + "returns the last lines. With offset it returns the lines from there on; pass the returned "
-        + "nextOffset to follow a running launch. The last million characters per launch are kept. One read "
-        + "returns at most 100000 characters; a longer result is cut and says so.";
+                                              + "returns the last lines. With offset it returns the lines from there on; pass the returned "
+                                              + "nextOffset to follow a running launch. The last million characters per launch are kept. One read "
+                                              + "returns at most 100000 characters; a longer result is cut and says so.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "launch": {"type": "string", "description": "Launch id from list_launches or launch, such as L3"},
            "offset": {"type": "integer", "format": "int64", "minimum": 0,
@@ -42,16 +43,17 @@ public final class ReadConsoleTool extends BaseTool {
          "required": ["launch"], "additionalProperties": false}
         """;
 
-    private static final JsonObject OUTPUT_SCHEMA =
-        JsonParser.parseString("""
-        {"type": "object", "properties": {
-           "launch": {"type": "string"}, "text": {"type": "string"},
-           "offset": {"type": "integer"}, "nextOffset": {"type": "integer"},
-           "more": {"type": "boolean"}, "outputLostBefore": {"type": "boolean"},
-           "capped": {"type": "boolean", "description": "The lines were cut at 100000 characters"},
-           "terminated": {"type": "boolean"}, "exitCode": {"type": "integer"}, %s},
-         "required": ["launch", "text", "offset", "nextOffset", "more", "terminated"]}
-        """.formatted(ListLaunchesTool.STATE_SCHEMA)).getAsJsonObject();
+    private static final JsonObject OUTPUT_SCHEMA = JsonParser
+                                                              .parseString("""
+                                                                           {"type": "object", "properties": {
+                                                                              "launch": {"type": "string"}, "text": {"type": "string"},
+                                                                              "offset": {"type": "integer"}, "nextOffset": {"type": "integer"},
+                                                                              "more": {"type": "boolean"}, "outputLostBefore": {"type": "boolean"},
+                                                                              "capped": {"type": "boolean", "description": "The lines were cut at 100000 characters"},
+                                                                              "terminated": {"type": "boolean"}, "exitCode": {"type": "integer"}, %s},
+                                                                            "required": ["launch", "text", "offset", "nextOffset", "more", "terminated"]}
+                                                                           """
+           .formatted(ListLaunchesTool.STATE_SCHEMA)).getAsJsonObject();
 
     private final Environment environment;
 

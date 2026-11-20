@@ -25,8 +25,7 @@ import com.google.gson.JsonPrimitive;
 
 /// The handout file: URL and token of a running server, for tools such as a provisioning playbook.
 ///
-/// It lives in `~/.eclipse-mcp/<label>.json`. On a POSIX file system the folder has mode 0700 and
-/// the file 0600.
+/// It lives in `~/.eclipse-mcp/<label>.json`. On a POSIX file system the folder has mode 0700 and the file 0600.
 @NullMarked
 public final class Handout {
 
@@ -42,8 +41,8 @@ public final class Handout {
         // Static functions only
     }
 
-    /// The file name for a label: letters, digits, `.`, `_` and `-` kept, anything else replaced by
-    /// `_`, leading dots and underscores dropped. Empty when nothing usable is left.
+    /// The file name for a label: letters, digits, `.`, `_` and `-` kept, anything else replaced by `_`, leading dots
+    /// and underscores dropped. Empty when nothing usable is left.
     public static String fileName(String label) {
         String safe = label.trim().replaceAll("[^A-Za-z0-9._-]", "_");
         String stripped = safe.replaceFirst("^[._]+", "");
@@ -104,8 +103,7 @@ public final class Handout {
         }
     }
 
-    /// The workspace that wrote the file. Absent when there is no file, it cannot be read, or it
-    /// names none.
+    /// The workspace that wrote the file. Absent when there is no file, it cannot be read, or it names none.
     public static @Nullable String owner(Path file) {
         try {
             JsonElement json = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8));

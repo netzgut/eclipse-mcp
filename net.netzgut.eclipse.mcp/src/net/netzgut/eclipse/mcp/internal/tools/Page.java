@@ -14,17 +14,15 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// One page of a tool's result list.
 ///
-/// The cursor holds the offset of the next page and a short hash of the query it belongs to, opaque
-/// to the client. It holds no server state, so a list that changed between two calls may show an
-/// item twice or skip one. A cursor from another query is refused. A cursor past the end of a list
-/// that shrank gives an empty last page.
+/// The cursor holds the offset of the next page and a short hash of the query it belongs to, opaque to the client. It
+/// holds no server state, so a list that changed between two calls may show an item twice or skip one. A cursor from
+/// another query is refused. A cursor past the end of a list that shrank gives an empty last page.
 ///
 /// @param items the items of this page
 /// @param offset the index of the first item in the full list
 /// @param total the size of the full list
 /// @param nextCursor the cursor of the next page, absent on the last page
-/// @param shrunk the cursor pointed past the end: the list is shorter than when the cursor was
-///            handed out
+/// @param shrunk the cursor pointed past the end: the list is shorter than when the cursor was handed out
 @NullMarked
 public record Page<T>(List<T> items, int offset, int total, @Nullable String nextCursor, boolean shrunk) {
 
@@ -62,8 +60,7 @@ public record Page<T>(List<T> items, int offset, int total, @Nullable String nex
 
     /// The page of `all` that starts at `cursor`, or at the start without one.
     ///
-    /// @param query names the call, such as [Arguments#query]; a cursor is valid for the same query
-    ///            only
+    /// @param query names the call, such as [Arguments#query]; a cursor is valid for the same query only
     /// @throws ToolFailure for a cursor this server did not hand out, or one from another query
     public static <T> Page<T> of(List<T> all, //
                                  @Nullable String cursor,

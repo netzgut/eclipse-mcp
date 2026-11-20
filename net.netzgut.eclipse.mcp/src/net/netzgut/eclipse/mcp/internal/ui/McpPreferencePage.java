@@ -39,8 +39,7 @@ import net.netzgut.eclipse.mcp.internal.settings.Settings;
 import net.netzgut.eclipse.mcp.internal.settings.Tier;
 import net.netzgut.eclipse.mcp.internal.settings.TokenSource;
 
-/// Preferences > MCP Server: the server settings of the current workspace, its token and its
-/// status.
+/// Preferences > MCP Server: the server settings of the current workspace, its token and its status.
 ///
 /// OK stores the settings and applies them at once, which restarts a running server.
 @NullMarked
@@ -136,8 +135,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         return true;
     }
 
-    /// Checks the entries on every change. A problem shows as the page's error and disables OK
-    /// and Apply.
+    /// Checks the entries on every change. A problem shows as the page's error and disables OK and Apply.
     private void watchForProblems() {
         for (Text text : List.of(require(this.label),
                                  require(this.bindAddress),
@@ -317,10 +315,9 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
                    .toList();
     }
 
-    /// Shows the token only for an enabled workspace, so opening the page never touches secure
-    /// storage otherwise. The token controls are disabled while the stored settings have the
-    /// workspace off: Regenerate would otherwise create a token for a workspace that never opens
-    /// a port.
+    /// Shows the token only for an enabled workspace, so opening the page never touches secure storage otherwise. The
+    /// token controls are disabled while the stored settings have the workspace off: Regenerate would otherwise create a
+    /// token for a workspace that never opens a port.
     private void showToken(boolean serverEnabled) {
         Text tokenText = require(this.token);
         tokenText.setEnabled(serverEnabled);

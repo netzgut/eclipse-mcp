@@ -10,8 +10,7 @@ import com.google.gson.JsonObject;
 /// The outcome of a tool call.
 ///
 /// @param text compact text for the model, for example `A.java:12 error: ...`
-/// @param structuredContent the data matching the tool's output schema, absent for a tool without
-///            one
+/// @param structuredContent the data matching the tool's output schema, absent for a tool without one
 /// @param isError true for a tool execution error the model can act on
 @NullMarked
 public record ToolResult(String text, @Nullable JsonElement structuredContent, boolean isError) {

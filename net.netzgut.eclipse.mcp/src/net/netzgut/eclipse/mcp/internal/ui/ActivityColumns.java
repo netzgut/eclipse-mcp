@@ -33,8 +33,8 @@ final class ActivityColumns {
                        new Column("Result", 400, ActivityLog.Call::summary));
     }
 
-    /// The calls as tab-separated lines under a line of column titles, as a spreadsheet pastes
-    /// them. Tabs and line breaks inside a value become spaces.
+    /// The calls as tab-separated lines under a line of column titles, as a spreadsheet pastes them. Tabs and line
+    /// breaks inside a value become spaces.
     static String rows(List<ActivityLog.Call> calls, ZoneId zone) {
         List<Column> columns = of(zone);
 

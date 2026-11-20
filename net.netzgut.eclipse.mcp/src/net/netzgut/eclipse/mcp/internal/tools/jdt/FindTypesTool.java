@@ -40,16 +40,17 @@ public final class FindTypesTool extends JdtTool {
     private static final int SOURCES   = IJavaSearchScope.SOURCES | IJavaSearchScope.REFERENCED_PROJECTS;
     private static final int LIBRARIES = IJavaSearchScope.APPLICATION_LIBRARIES | IJavaSearchScope.SYSTEM_LIBRARIES;
 
-    private static final String NAME = "find_types";
+    private static final String NAME  = "find_types";
     private static final String TITLE = "Find Types";
 
     private static final String DESCRIPTION =
         "Finds Java types by name. The pattern matches the simple name: Greeter, Greet* or G?eeter. Without "
-        + "* or ? it also matches prefixes and camel case, so NPE finds NullPointerException. "
-        + "A dot restricts the package: com.x.*Service, or names a member type: Map.Entry. Searches the workspace sources; set "
-        + "includeLibraries for JDK and library types.";
+                                              + "* or ? it also matches prefixes and camel case, so NPE finds NullPointerException. "
+                                              + "A dot restricts the package: com.x.*Service, or names a member type: Map.Entry. Searches the workspace sources; set "
+                                              + "includeLibraries for JDK and library types.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "pattern": {"type": "string", "description": "Type name pattern, such as Greeter, *Service or com.x.Foo*"},
            "project": {"type": "string", "description": "Project name to search in; default every Java project"},
@@ -123,9 +124,8 @@ public final class FindTypesTool extends JdtTool {
         }
     }
 
-    /// Searches the scope. A dotted pattern is read as a package and a type name first. When that
-    /// finds nothing, its first part is read as a type, so `Greeter.Inner` and `Map.Entry` find
-    /// member types.
+    /// Searches the scope. A dotted pattern is read as a package and a type name first. When that finds nothing, its
+    /// first part is read as a type, so `Greeter.Inner` and `Map.Entry` find member types.
     private static void search(String pattern, //
                                IJavaSearchScope scope,
                                Found found,
@@ -171,8 +171,7 @@ public final class FindTypesTool extends JdtTool {
         qualified.forEach(found::add);
     }
 
-    /// Whether the type's qualification, its package and enclosing types, is `enclosing` or ends
-    /// with it.
+    /// Whether the type's qualification, its package and enclosing types, is `enclosing` or ends with it.
     private static boolean enclosedBy(IType type, String enclosing) {
         String name = type.getFullyQualifiedName('.');
         String qualification = name.substring(0, Math.max(0, name.lastIndexOf('.')));

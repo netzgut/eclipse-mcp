@@ -39,8 +39,8 @@ import net.netzgut.eclipse.mcp.internal.tools.EditResult;
 import net.netzgut.eclipse.mcp.internal.tools.SymbolAddress;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `rename_symbol`: Eclipse's rename refactoring for a type, method, field, variable, type
-/// parameter or package, with every reference in the workspace.
+/// `rename_symbol`: Eclipse's rename refactoring for a type, method, field, variable, type parameter or package, with
+/// every reference in the workspace.
 @NullMarked
 public final class RenameSymbolTool extends JdtTool {
 
@@ -49,17 +49,18 @@ public final class RenameSymbolTool extends JdtTool {
                            List<String> warnings) {
     }
 
-    private static final String NAME = "rename_symbol";
+    private static final String NAME  = "rename_symbol";
     private static final String TITLE = "Rename Symbol";
 
     private static final String DESCRIPTION =
         "Renames a Java type, method, field, local variable, parameter, type parameter or package with "
-        + "Eclipse's rename refactoring, and updates every reference in the workspace. Renaming a type also "
-        + "renames its file. Overriding methods are renamed with the method. The change is saved and can be "
-        + "undone with Edit > Undo in Eclipse. Returns the diff. Refused when a touched file has unsaved "
-        + "changes in Eclipse, or when the refactoring reports an error such as a name clash.";
+                                              + "Eclipse's rename refactoring, and updates every reference in the workspace. Renaming a type also "
+                                              + "renames its file. Overriding methods are renamed with the method. The change is saved and can be "
+                                              + "undone with Edit > Undo in Eclipse. Returns the diff. Refused when a touched file has unsaved "
+                                              + "changes in Eclipse, or when the refactoring reports an error such as a name clash.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {%s,
            "newName": {"type": "string", "description": "The new simple name, such as welcome; the full name for a package"}},
          "required": ["newName"], "additionalProperties": false}

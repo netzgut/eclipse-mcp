@@ -39,11 +39,10 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.tools.EditResult;
 import net.netzgut.eclipse.mcp.internal.tools.UnifiedDiff;
 
-/// Applies changes to files as Eclipse's refactorings do: through LTK, saved, and on the
-/// refactoring undo stack, so Edit > Undo reverts them.
+/// Applies changes to files as Eclipse's refactorings do: through LTK, saved, and on the refactoring undo stack, so
+/// Edit > Undo reverts them.
 ///
-/// A file with unsaved changes in an editor is never changed: the edit would mix with the
-/// user's typing.
+/// A file with unsaved changes in an editor is never changed: the edit would mix with the user's typing.
 @NullMarked
 public final class Edits {
 
@@ -69,9 +68,9 @@ public final class Edits {
 
     /// The files a change touches, collected from the leaves of the change tree.
     ///
-    /// A composite change reports no affected objects as soon as one child reports none, as a file
-    /// rename does. A renamed package counts with every file in its folder: JDT moves them and
-    /// rewrites their package declarations without a text change.
+    /// A composite change reports no affected objects as soon as one child reports none, as a file rename does. A
+    /// renamed package counts with every file in its folder: JDT moves them and rewrites their package declarations
+    /// without a text change.
     public static Set<IFile> files(Change change) throws CoreException {
         Set<IFile> files = new LinkedHashSet<>();
         collect(change, files);
@@ -125,12 +124,10 @@ public final class Edits {
         return contents;
     }
 
-    /// Validates and performs the change with the given rule, and puts it on the refactoring undo
-    /// stack.
+    /// Validates and performs the change with the given rule, and puts it on the refactoring undo stack.
     ///
     /// @param name the name of the undo entry, such as "Rename greet"
-    /// @return the files the change moved, from their old to their new file, as the resource delta
-    ///         reports them
+    /// @return the files the change moved, from their old to their new file, as the resource delta reports them
     public static Map<IFile, IFile> perform(Change change,
                                             String name,
                                             ISchedulingRule rule,
@@ -163,8 +160,8 @@ public final class Edits {
         return moves;
     }
 
-    /// The diff of each file against its contents before. A file in `moved` is compared with its
-    /// new file. A file that no longer exists is compared with an empty text.
+    /// The diff of each file against its contents before. A file in `moved` is compared with its new file. A file that
+    /// no longer exists is compared with an empty text.
     public static List<EditResult.FileDiff> diffs(Map<IFile, String> before,
                                                   Map<IFile, IFile> moved,
                                                   PathContext paths) throws ToolFailure {

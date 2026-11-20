@@ -7,10 +7,10 @@ import org.jspecify.annotations.NullMarked;
 
 /// A unified diff of two texts, line by line, with three lines of context, as `diff -u` writes it.
 ///
-/// Lines end at `\n` only. A `\r` before it is part of the line, so a change of line endings shows.
-/// A last line without a newline is marked `\ No newline at end of file`. The lines between the
-/// common head and tail are matched by their longest common subsequence. When that middle part is
-/// too large to match, it is shown as removed and added in one block.
+/// Lines end at `\n` only. A `\r` before it is part of the line, so a change of line endings shows. A last line without
+/// a newline is marked `\ No newline at end of file`. The lines between the common head and tail are matched by their
+/// longest common subsequence. When that middle part is too large to match, it is shown as removed and added in
+/// one block.
 @NullMarked
 public final class UnifiedDiff {
 
@@ -162,8 +162,7 @@ public final class UnifiedDiff {
         return lines;
     }
 
-    /// The middle part, matched by the longest common subsequence or, when too large, replaced as
-    /// a block.
+    /// The middle part, matched by the longest common subsequence or, when too large, replaced as a block.
     private static List<Line> middle(List<Text> old, //
                                      List<Text> changed,
                                      int offset) {
@@ -215,8 +214,7 @@ public final class UnifiedDiff {
         return lines;
     }
 
-    /// Groups the changed lines with their context; changes closer than twice the context share
-    /// a hunk.
+    /// Groups the changed lines with their context; changes closer than twice the context share a hunk.
     private static List<List<Line>> hunks(List<Line> lines) {
         List<List<Line>> hunks = new ArrayList<>();
         int index = 0;
@@ -299,8 +297,8 @@ public final class UnifiedDiff {
         return new Hunk(text.toString(), changed);
     }
 
-    /// `start,count` as `diff -u` writes it. A side without lines only occurs in a hunk without
-    /// context, at the start of an empty text, and is written `0,0`.
+    /// `start,count` as `diff -u` writes it. A side without lines only occurs in a hunk without context, at the start
+    /// of an empty text, and is written `0,0`.
     private static String range(int start, int count) {
         if (count == 0) {
             return "0,0";

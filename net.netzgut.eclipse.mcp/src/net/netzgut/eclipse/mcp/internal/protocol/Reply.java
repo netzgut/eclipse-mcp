@@ -25,8 +25,7 @@ public record Reply(int httpStatus, //
         return new Reply(OK, body);
     }
 
-    /// An error response. Without an `id`, the `id` member is left out, as for a request that could
-    /// not be read.
+    /// An error response. Without an `id`, the `id` member is left out, as for a request that could not be read.
     public static Reply error(@Nullable JsonPrimitive id,
                               ErrorCode code,
                               String message,

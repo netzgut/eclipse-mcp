@@ -32,19 +32,19 @@ import net.netzgut.eclipse.mcp.internal.tools.Arguments;
 import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `open_in_editor`: opens a file in the user's Eclipse and puts the cursor on a line. Changes
-/// no file.
+/// `open_in_editor`: opens a file in the user's Eclipse and puts the cursor on a line. Changes no file.
 @NullMarked
 public final class OpenInEditorTool extends BaseTool {
 
-    private static final String NAME = "open_in_editor";
+    private static final String NAME  = "open_in_editor";
     private static final String TITLE = "Open in Editor";
 
     private static final String DESCRIPTION =
         "Opens a file in the user's Eclipse, in the editor Eclipse picks for it, and moves the cursor to a "
-        + "line and column. Use it to show the user a place in the code. Changes no file.";
+                                              + "line and column. Use it to show the user a place in the code. Changes no file.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string", "description": "File; absolute client path or /project/... path"},
            "line": {"type": "integer", "minimum": 1, "description": "1-based line; default the first"},
@@ -54,9 +54,10 @@ public final class OpenInEditorTool extends BaseTool {
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {"path": {"type": "string"}, "line": {"type": "integer"},
-         "editor": {"type": "string"}}, "required": ["path", "editor"]}
-        """).getAsJsonObject();
+                               {"type": "object", "properties": {"path": {"type": "string"}, "line": {"type": "integer"},
+                                "editor": {"type": "string"}}, "required": ["path", "editor"]}
+                               """)
+                  .getAsJsonObject();
 
     private final Environment environment;
 
@@ -169,8 +170,7 @@ public final class OpenInEditorTool extends BaseTool {
                           null);
     }
 
-    /// Moves the cursor to the line and column, within the document's bounds. Returns the line it
-    /// is on.
+    /// Moves the cursor to the line and column, within the document's bounds. Returns the line it is on.
     private static int moveCursor(ITextEditor editor, //
                                   int line,
                                   int column) {

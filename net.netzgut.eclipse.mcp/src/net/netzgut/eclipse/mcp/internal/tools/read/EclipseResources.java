@@ -21,12 +21,10 @@ import net.netzgut.eclipse.mcp.internal.protocol.Tool;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 
-/// The read-only state offered as MCP resources. Each one mirrors a read tool and returns its
-/// structured content.
+/// The read-only state offered as MCP resources. Each one mirrors a read tool and returns its structured content.
 ///
 /// - `eclipse://editor/active` and `eclipse://editor/selection` mirror `get_editor_context`.
-/// - `eclipse://problems/{project}` mirrors `get_problems` for one project. The name
-///   is percent-decoded.
+/// - `eclipse://problems/{project}` mirrors `get_problems` for one project. The name is percent-decoded.
 @NullMarked
 public final class EclipseResources implements ResourceCatalog {
 
@@ -100,8 +98,8 @@ public final class EclipseResources implements ResourceCatalog {
         return null;
     }
 
-    /// The text with each `%XX` sequence decoded as UTF-8, as a URI template fills a variable. A
-    /// `+` stays. Absent for a broken sequence or bytes that are not UTF-8.
+    /// The text with each `%XX` sequence decoded as UTF-8, as a URI template fills a variable. A `+` stays. Absent for
+    /// a broken sequence or bytes that are not UTF-8.
     static @Nullable String percentDecode(String text) {
         if (text.indexOf('%') < 0) {
             return text;

@@ -33,8 +33,8 @@ import net.netzgut.eclipse.mcp.internal.Activator;
 import net.netzgut.eclipse.mcp.internal.ServerController;
 import net.netzgut.eclipse.mcp.internal.activity.ActivityLog;
 
-/// The "MCP Activity" view: the last tool calls with time, client, tool, arguments, duration and
-/// outcome, newest first, and buttons to stop or start the server.
+/// The "MCP Activity" view: the last tool calls with time, client, tool, arguments, duration and outcome, newest first,
+/// and buttons to stop or start the server.
 @NullMarked
 public final class ActivityView extends ViewPart {
 
@@ -148,8 +148,8 @@ public final class ActivityView extends ViewPart {
         return current.getTable().getItemCount();
     }
 
-    /// The context menu of the table: copy the selected rows, or only their arguments or results.
-    /// Copy is also Edit > Copy and Ctrl+C.
+    /// The context menu of the table: copy the selected rows, or only their arguments or results. Copy is also Edit >
+    /// Copy and Ctrl+C.
     private void contextMenu(TableViewer viewer) {
         Action copy = copyAction("Copy", calls -> ActivityColumns.rows(calls, this.zone));
         copy.setImageDescriptor(PlatformUI.getWorkbench().getSharedImages()
@@ -199,8 +199,7 @@ public final class ActivityView extends ViewPart {
         };
     }
 
-    /// The text `content` makes of the selected calls, in table order, or nothing without
-    /// a selection.
+    /// The text `content` makes of the selected calls, in table order, or nothing without a selection.
     private String copy(Function<List<ActivityLog.Call>, String> content) {
         TableViewer current = this.viewer;
         if (current == null) {

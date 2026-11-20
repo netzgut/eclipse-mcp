@@ -38,13 +38,13 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// Problem markers by id and the quick fixes Eclipse offers for them.
 ///
-/// The fixes come from the marker resolution generators of the installed plugins, such as JDT's.
-/// They are computed on the UI thread, where those generators expect to run.
+/// The fixes come from the marker resolution generators of the installed plugins, such as JDT's. They are computed on
+/// the UI thread, where those generators expect to run.
 @NullMarked
 public final class QuickFixes {
 
     /// How long a call waits for the UI thread to compute the fixes.
-    public static final Duration WAIT = Duration.ofSeconds(30);
+    public static final Duration WAIT = Duration.ofSeconds(30L);
 
     private QuickFixes() {
         // Static functions only
@@ -73,11 +73,10 @@ public final class QuickFixes {
 
     /// Applies fix `index`, counted from 1, on the UI thread, and saves every file it left unsaved.
     ///
-    /// The checks run on the UI thread directly before the fix, so no typing comes in between. A fix
-    /// may change files Eclipse cannot name beforehand, so it is refused while any editor has
-    /// unsaved changes. Eclipse applies the fix to the file's editor and opens one when needed. That
-    /// editor keeps the fix on its undo stack. Files the fix writes without an editor are found in
-    /// the resource delta. Their contents before come from Eclipse's local history.
+    /// The checks run on the UI thread directly before the fix, so no typing comes in between. A fix may change files
+    /// Eclipse cannot name beforehand, so it is refused while any editor has unsaved changes. Eclipse applies the fix to
+    /// the file's editor and opens one when needed. That editor keeps the fix on its undo stack. Files the fix writes
+    /// without an editor are found in the resource delta. Their contents before come from Eclipse's local history.
     ///
     /// @param label the label the fix must still have
     public static Applied apply(IMarker marker, int index, String label, PathContext paths) throws ToolFailure {
@@ -148,8 +147,7 @@ public final class QuickFixes {
         return Arrays.asList(resolutions);
     }
 
-    /// Fails when any editor of the workbench has unsaved changes, and names them. Runs on the
-    /// UI thread.
+    /// Fails when any editor of the workbench has unsaved changes, and names them. Runs on the UI thread.
     private static void requireNoUnsavedEditor(PathContext paths) {
         Set<String> dirty = new LinkedHashSet<>();
         for (IFileBuffer buffer : FileBuffers.getTextFileBufferManager().getFileBuffers()) {
@@ -200,8 +198,7 @@ public final class QuickFixes {
         return fix;
     }
 
-    /// Records the file's contents on disk, empty for a file that does not exist yet, then saves
-    /// the buffer.
+    /// Records the file's contents on disk, empty for a file that does not exist yet, then saves the buffer.
     private static void save(IFile file,
                              IFileBuffer buffer,
                              Map<IFile, String> before,
@@ -219,8 +216,7 @@ public final class QuickFixes {
         }
     }
 
-    /// The newest state of the file in Eclipse's local history, which a save puts there. Absent
-    /// without one.
+    /// The newest state of the file in Eclipse's local history, which a save puts there. Absent without one.
     private static @Nullable String fromHistory(IFile file) {
         try {
             IFileState[] states = file.getHistory(new NullProgressMonitor());

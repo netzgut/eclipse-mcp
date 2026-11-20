@@ -21,9 +21,8 @@ import com.google.gson.stream.JsonToken;
 
 /// Turns one HTTP request body into an [Incoming].
 ///
-/// The body must be a single JSON-RPC object in strict JSON. Batches are rejected. A request must
-/// carry `_meta` with a supported `protocolVersion` and with `clientCapabilities`. Every rejection
-/// carries the HTTP status 400.
+/// The body must be a single JSON-RPC object in strict JSON. Batches are rejected. A request must carry `_meta` with a
+/// supported `protocolVersion` and with `clientCapabilities`. Every rejection carries the HTTP status 400.
 @NullMarked
 public final class MessageParser {
 
@@ -149,8 +148,7 @@ public final class MessageParser {
                         error);
     }
 
-    /// The id if it is a string or an integer, so that even an error about another field can
-    /// carry it.
+    /// The id if it is a string or an integer, so that even an error about another field can carry it.
     private static @Nullable JsonPrimitive readableId(JsonObject message) {
         return stringOrInteger(message.get("id"));
     }
@@ -169,8 +167,7 @@ public final class MessageParser {
         return null;
     }
 
-    /// Whether a JSON number is an integer. A number [BigDecimal] cannot hold, such as
-    /// `1e2147483648`, is not.
+    /// Whether a JSON number is an integer. A number [BigDecimal] cannot hold, such as `1e2147483648`, is not.
     private static boolean isInteger(JsonPrimitive number) {
         try {
             return number.getAsBigDecimal().stripTrailingZeros().scale() <= 0;

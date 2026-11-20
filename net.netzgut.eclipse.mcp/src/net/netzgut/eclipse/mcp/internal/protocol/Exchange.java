@@ -13,8 +13,7 @@ import com.google.gson.JsonObject;
 /// @param started when the server began to answer
 /// @param tool the called tool, absent for every method other than `tools/call`
 /// @param arguments the tool's arguments, absent for every method other than `tools/call`
-/// @param summary the first line of the tool result or the error message; empty for a successful
-///            list or read
+/// @param summary the first line of the tool result or the error message; empty for a successful list or read
 @NullMarked
 public record Exchange(Instant started,
                        RequestMeta meta,

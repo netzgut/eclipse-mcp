@@ -8,10 +8,9 @@ import org.jspecify.annotations.Nullable;
 
 /// The console output of one launch: standard output and error as they arrived, interleaved.
 ///
-/// Keeps the last [#CAPACITY] characters as a ring of chunks, so appending never shifts the kept
-/// output. Offsets count every character since the launch started, so an offset stays valid after
-/// older output was dropped. A read returns at most [#MAX_RESULT] characters. `\r\n`, `\n` and a
-/// lone `\r` each end a line.
+/// Keeps the last [#CAPACITY] characters as a ring of chunks, so appending never shifts the kept output. Offsets count
+/// every character since the launch started, so an offset stays valid after older output was dropped. A read returns at
+/// most [#MAX_RESULT] characters. `\r\n`, `\n` and a lone `\r` each end a line.
 @NullMarked
 public final class ConsoleBuffer {
 
@@ -25,11 +24,16 @@ public final class ConsoleBuffer {
     /// @param text the lines read
     /// @param offset the offset of the first character of `text`
     /// @param nextOffset the offset to continue from
-    /// @param lostBefore whether output before `offset` was asked for, or belongs to the lines asked
-    ///            for, but is no longer kept
+    /// @param lostBefore whether output before `offset` was asked for, or belongs to the lines asked for, but is no
+    ///            longer kept
     /// @param more whether output after `nextOffset` exists already
     /// @param capped whether the lines were longer than [#MAX_RESULT] characters and were cut
-    public record Slice(String text, long offset, long nextOffset, boolean lostBefore, boolean more, boolean capped) {
+    public record Slice(String text, //
+                        long offset,
+                        long nextOffset,
+                        boolean lostBefore,
+                        boolean more,
+                        boolean capped) {
     }
 
     private final int           capacity;
@@ -115,7 +119,8 @@ public final class ConsoleBuffer {
             stop = start + this.maxResult;
         }
 
-        return new Slice(text.substring(start, stop),
+        return new Slice(text.substring(start,
+                                        stop),
                          from,
                          this.dropped + stop,
                          lostBefore,

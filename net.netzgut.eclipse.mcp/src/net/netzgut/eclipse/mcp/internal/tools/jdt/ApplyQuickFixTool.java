@@ -22,16 +22,17 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 @NullMarked
 public final class ApplyQuickFixTool extends JdtTool {
 
-    private static final String NAME = "apply_quick_fix";
+    private static final String NAME  = "apply_quick_fix";
     private static final String TITLE = "Apply Quick Fix";
 
     private static final String DESCRIPTION =
         "Applies a quick fix from get_quick_fixes, by markerId, index and label, and saves the changed files. "
-        + "If the fix at that index has another label now, the call is refused. Eclipse applies the fix in "
-        + "an editor, which it opens and leaves open; Edit > Undo there reverts it. Returns the diff. "
-        + "Refused while any editor in Eclipse has unsaved changes, because a fix may change any file.";
+                                              + "If the fix at that index has another label now, the call is refused. Eclipse applies the fix in "
+                                              + "an editor, which it opens and leaves open; Edit > Undo there reverts it. Returns the diff. "
+                                              + "Refused while any editor in Eclipse has unsaved changes, because a fix may change any file.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "markerId": {"type": "integer", "format": "int64", "minimum": 0, "description": "The markerId of a problem from get_problems"},
            "index": {"type": "integer", "minimum": 1, "description": "The fix's index from get_quick_fixes"},

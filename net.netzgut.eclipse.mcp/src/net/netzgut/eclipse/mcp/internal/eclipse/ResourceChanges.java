@@ -18,9 +18,8 @@ import org.jspecify.annotations.Nullable;
 
 /// Records the files the workspace reports as changed, added, removed or moved, while it is open.
 ///
-/// Derived files, such as compiler output, are left out. A workspace operation reports its changes
-/// when it ends, in the thread that ran it. So an operation that ends before [#close] is recorded
-/// in full.
+/// Derived files, such as compiler output, are left out. A workspace operation reports its changes when it ends, in the
+/// thread that ran it. So an operation that ends before [#close] is recorded in full.
 @NullMarked
 final class ResourceChanges implements IResourceChangeListener, AutoCloseable {
 
@@ -40,8 +39,7 @@ final class ResourceChanges implements IResourceChangeListener, AutoCloseable {
         return changes;
     }
 
-    /// Every file that was changed, added, removed or moved, by its old path, in the
-    /// order reported.
+    /// Every file that was changed, added, removed or moved, by its old path, in the order reported.
     synchronized Set<IFile> touched() {
         return new LinkedHashSet<>(this.touched);
     }

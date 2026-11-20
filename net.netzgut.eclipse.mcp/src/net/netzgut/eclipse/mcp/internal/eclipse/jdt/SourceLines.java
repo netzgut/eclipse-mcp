@@ -10,8 +10,7 @@ import org.eclipse.jdt.core.JavaModelException;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-/// Line numbers and line texts of Java sources, cached per compilation unit or class file for one
-/// call.
+/// Line numbers and line texts of Java sources, cached per compilation unit or class file for one call.
 ///
 /// Lines are 1-based. A class file without attached source has no lines.
 @NullMarked

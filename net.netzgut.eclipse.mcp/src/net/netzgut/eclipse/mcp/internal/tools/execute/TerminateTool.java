@@ -16,31 +16,31 @@ import net.netzgut.eclipse.mcp.internal.tools.Arguments;
 import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `terminate`: stops a launch. The agent may stop its own launches, and the user's only while the
-/// preference "The agent may stop launches I started" is on.
+/// `terminate`: stops a launch. The agent may stop its own launches, and the user's only while the preference "The
+/// agent may stop launches I started" is on.
 @NullMarked
 public final class TerminateTool extends BaseTool {
 
-    private static final String NAME = "terminate";
+    private static final String NAME  = "terminate";
     private static final String TITLE = "Terminate Launch";
 
-    private static final String DESCRIPTION =
-        "Stops a launch by its id from launch or list_launches, and waits up to "
-        + Launches.TERMINATE_WAIT.toSeconds()
-        + " seconds for it to end. Launches the user started can only "
-        + "be stopped when the user allowed it in Preferences > MCP Server.";
+    private static final String DESCRIPTION = "Stops a launch by its id from launch or list_launches, and waits up to "
+                                              + Launches.TERMINATE_WAIT.toSeconds()
+                                              + " seconds for it to end. Launches the user started can only "
+                                              + "be stopped when the user allowed it in Preferences > MCP Server.";
 
     private static final String INPUT_SCHEMA = """
-        {"type": "object", "properties": {
-           "launch": {"type": "string", "description": "Launch id, such as L3"}},
-         "required": ["launch"], "additionalProperties": false}
-        """;
+                                               {"type": "object", "properties": {
+                                                  "launch": {"type": "string", "description": "Launch id, such as L3"}},
+                                                "required": ["launch"], "additionalProperties": false}
+                                               """;
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {"launch": {"type": "string"}, "terminated": {"type": "boolean"},
-         "exitCode": {"type": "integer"}}, "required": ["launch", "terminated"]}
-        """).getAsJsonObject();
+                               {"type": "object", "properties": {"launch": {"type": "string"}, "terminated": {"type": "boolean"},
+                                "exitCode": {"type": "integer"}}, "required": ["launch", "terminated"]}
+                               """)
+                  .getAsJsonObject();
 
     private final Environment environment;
 

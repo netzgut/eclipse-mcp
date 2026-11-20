@@ -42,29 +42,28 @@ import net.netzgut.eclipse.mcp.internal.tools.ListResult;
 import net.netzgut.eclipse.mcp.internal.tools.Page;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `build`: an incremental or clean build of a project or the workspace, returning the problems
-/// afterwards.
+/// `build`: an incremental or clean build of a project or the workspace, returning the problems afterwards.
 ///
-/// The build runs as a job with the workspace's build rule, so it waits for a running auto-build and
-/// other builds.
+/// The build runs as a job with the workspace's build rule, so it waits for a running auto-build and other builds.
 @NullMarked
 public final class BuildTool extends BaseTool {
 
     /// Problems beyond this many are counted, not listed.
     static final int LISTED = 100;
 
-    private static final String NAME = "build";
+    private static final String NAME  = "build";
     private static final String TITLE = "Build";
 
     private static final String DESCRIPTION =
         "Builds a project and the projects it depends on, or the whole workspace without a path, after "
-        + "refreshing them from disk. clean throws away the build output first. Returns the errors and "
-        + "warnings of every project built, errors first, each with its project and a markerId for "
-        + "get_quick_fixes. The first "
-        + LISTED
-        + " are listed; get_problems pages through the rest.";
+                                              + "refreshing them from disk. clean throws away the build output first. Returns the errors and "
+                                              + "warnings of every project built, errors first, each with its project and a markerId for "
+                                              + "get_quick_fixes. The first "
+                                              + LISTED
+                                              + " are listed; get_problems pages through the rest.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string",
                     "description": "Project, or any file or folder in it; absolute client path or /project/... path. Omit for the whole workspace"},

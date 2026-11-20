@@ -9,8 +9,7 @@ import net.netzgut.eclipse.mcp.internal.ServerController;
 import net.netzgut.eclipse.mcp.internal.settings.Settings;
 import net.netzgut.eclipse.mcp.internal.settings.SettingsStore;
 
-/// Runs once after the workbench is up: starts the server if enabled, or offers to enable it once
-/// per workspace.
+/// Runs once after the workbench is up: starts the server if enabled, or offers to enable it once per workspace.
 @NullMarked
 public class StartupHook implements IStartup {
 

@@ -21,8 +21,7 @@ import net.netzgut.eclipse.mcp.internal.tools.Globs;
 import net.netzgut.eclipse.mcp.internal.tools.ListResult;
 import net.netzgut.eclipse.mcp.internal.tools.Page;
 
-/// `list_launch_configs`: the run configurations, without arguments or environment, which can
-/// hold secrets.
+/// `list_launch_configs`: the run configurations, without arguments or environment, which can hold secrets.
 @NullMarked
 public final class ListLaunchConfigsTool extends BaseTool {
 
@@ -30,31 +29,32 @@ public final class ListLaunchConfigsTool extends BaseTool {
     private static final String MAIN_TYPE_ATTRIBUTE = "org.eclipse.jdt.launching.MAIN_TYPE";
     private static final String PRIVATE_ATTRIBUTE   = "org.eclipse.debug.ui.private";
 
-    /// A launch configuration as reported. Arguments and environment are left out: they can
-    /// hold secrets.
+    /// A launch configuration as reported. Arguments and environment are left out: they can hold secrets.
     record Config(String name, String type, String project, String mainClass, boolean allowed) {
     }
 
-    private static final String NAME = "list_launch_configs";
+    private static final String NAME  = "list_launch_configs";
     private static final String TITLE = "List Launch Configurations";
 
     private static final String DESCRIPTION =
         "Lists the run configurations of the workspace: name, type, project, main class and whether the agent "
-        + "may start it (the launch allowlist in Preferences > MCP Server). Arguments and environment "
-        + "variables are never shown.";
+                                              + "may start it (the launch allowlist in Preferences > MCP Server). Arguments and environment "
+                                              + "variables are never shown.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "cursor": {"type": "string", "description": "From a previous call, to get the next page"}},
          "additionalProperties": false}
         """;
 
     private static final JsonObject OUTPUT_SCHEMA =
-        ListResult.outputSchema("configurations", """
-        {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"},
-         "project": {"type": "string"}, "mainClass": {"type": "string"}, "allowed": {"type": "boolean"}},
-         "required": ["name", "type", "allowed"]}
-        """);
+        ListResult.outputSchema("configurations",
+                                """
+                                {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"},
+                                 "project": {"type": "string"}, "mainClass": {"type": "string"}, "allowed": {"type": "boolean"}},
+                                 "required": ["name", "type", "allowed"]}
+                                """);
 
     private final Environment environment;
 

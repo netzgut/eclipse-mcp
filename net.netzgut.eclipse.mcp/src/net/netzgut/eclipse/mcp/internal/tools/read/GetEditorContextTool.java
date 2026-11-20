@@ -39,8 +39,7 @@ import net.netzgut.eclipse.mcp.internal.tools.Arguments;
 import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.Json;
 
-/// `get_editor_context`: what the user is looking at: active editor, caret, selection, open and
-/// unsaved files.
+/// `get_editor_context`: what the user is looking at: active editor, caret, selection, open and unsaved files.
 @NullMarked
 public final class GetEditorContextTool extends BaseTool {
 
@@ -63,26 +62,26 @@ public final class GetEditorContextTool extends BaseTool {
     record State(@Nullable Active active, List<String> openHostPaths) {
     }
 
-    private static final String NAME = "get_editor_context";
+    private static final String NAME  = "get_editor_context";
     private static final String TITLE = "Get Editor Context";
 
     private static final String DESCRIPTION =
         "Shows what the user is looking at in Eclipse: the active editor's file, caret position and "
-        + "selected text, the open editors and the files with unsaved changes. Lines are 1-based. A column is the "
-        + "1-based character index in the line; a tab counts as one.";
+                                              + "selected text, the open editors and the files with unsaved changes. Lines are 1-based. A column is the "
+                                              + "1-based character index in the line; a tab counts as one.";
 
     private static final String INPUT_SCHEMA = """
-        {"type": "object", "properties": {}, "additionalProperties": false}
-        """;
+                                               {"type": "object", "properties": {}, "additionalProperties": false}
+                                               """;
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {
-           "active": {"type": "object"},
-           "openEditors": {"type": "array", "items": {"type": "string"}},
-           "unsavedFiles": {"type": "array", "items": {"type": "string"}}},
-         "required": ["openEditors", "unsavedFiles"]}
-        """).getAsJsonObject();
+                               {"type": "object", "properties": {
+                                  "active": {"type": "object"},
+                                  "openEditors": {"type": "array", "items": {"type": "string"}},
+                                  "unsavedFiles": {"type": "array", "items": {"type": "string"}}},
+                                "required": ["openEditors", "unsavedFiles"]}
+                               """).getAsJsonObject();
 
     private final Environment environment;
 

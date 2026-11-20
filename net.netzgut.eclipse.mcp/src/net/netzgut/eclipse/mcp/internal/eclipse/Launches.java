@@ -21,16 +21,15 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 public final class Launches {
 
     /// How long [#terminate] waits for the processes to end.
-    public static final Duration TERMINATE_WAIT = Duration.ofSeconds(10);
+    public static final Duration TERMINATE_WAIT = Duration.ofSeconds(10L);
 
     private static final int  LISTED_ERRORS = 5;
-    private static final long POLL_MILLIS   = 50;
+    private static final long POLL_MILLIS   = 50L;
 
-    /// Fails when JDT's launch check finds compile errors in the configuration's project or a
-    /// project it requires, transitively.
+    /// Fails when JDT's launch check finds compile errors in the configuration's project or a project it requires,
+    /// transitively.
     ///
-    /// Eclipse would otherwise ask the user in a dialog whether to launch anyway, and the call would
-    /// hang on it.
+    /// Eclipse would otherwise ask the user in a dialog whether to launch anyway, and the call would hang on it.
     ///
     /// @throws ToolFailure naming the projects and listing their first errors
     public static void requireNoErrors(ILaunchConfiguration configuration, //

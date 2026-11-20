@@ -19,8 +19,7 @@ public record McpRequest(JsonPrimitive id, //
                          JsonObject params,
                          RequestMeta meta) {
 
-    /// The value the `Mcp-Name` header mirrors: `params.name`, or else `params.uri`. Absent when
-    /// neither is a string.
+    /// The value the `Mcp-Name` header mirrors: `params.name`, or else `params.uri`. Absent when neither is a string.
     public @Nullable String name() {
         String name = stringParam("name");
         if (name != null) {

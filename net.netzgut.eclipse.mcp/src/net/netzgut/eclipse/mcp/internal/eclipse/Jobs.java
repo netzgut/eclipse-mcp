@@ -21,10 +21,9 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// Runs a tool's work as an Eclipse job and waits for it on the calling thread.
 ///
-/// The job holds the given scheduling rule, so Eclipse orders it against builds and other calls that
-/// touch the same resources. It shows in the Progress view, and its progress reaches the client. It
-/// stops cooperatively when the client disconnects or the time runs out: its monitor then
-/// reports cancelled.
+/// The job holds the given scheduling rule, so Eclipse orders it against builds and other calls that touch the same
+/// resources. It shows in the Progress view, and its progress reaches the client. It stops cooperatively when the client
+/// disconnects or the time runs out: its monitor then reports cancelled.
 @NullMarked
 public final class Jobs {
 
@@ -50,8 +49,8 @@ public final class Jobs {
 
     /// How a job ended.
     ///
-    /// A value the job returned always counts: [Completed] when it finished its work, the others
-    /// when it stopped early. Work a job finished is in effect whatever the outcome.
+    /// A value the job returned always counts: [Completed] when it finished its work, the others when it stopped early.
+    /// Work a job finished is in effect whatever the outcome.
     public sealed interface Outcome<T> {
 
         /// The job finished its work before anyone asked it to stop.
@@ -64,15 +63,13 @@ public final class Jobs {
         record TimedOut<T>(@Nullable T partial) implements Outcome<T> {
         }
 
-        /// The client went away, or the user cancelled the job in Eclipse. The job was asked to
-        /// stop.
+        /// The client went away, or the user cancelled the job in Eclipse. The job was asked to stop.
         ///
         /// @param partial what the job returned when it stopped, absent when it returned nothing
         record Cancelled<T>(@Nullable T partial) implements Outcome<T> {
         }
 
-        /// The job was asked to stop and did not end within the grace period. It may still finish
-        /// its work.
+        /// The job was asked to stop and did not end within the grace period. It may still finish its work.
         record StillRunning<T>() implements Outcome<T> {
         }
     }
@@ -93,8 +90,7 @@ public final class Jobs {
         }
     }
 
-    /// The timeout for a call's `timeoutSeconds` argument: the default when absent, at most
-    /// [#MAX_TIMEOUT].
+    /// The timeout for a call's `timeoutSeconds` argument: the default when absent, at most [#MAX_TIMEOUT].
     public static Duration timeout(@Nullable Integer seconds) {
         if (seconds == null || seconds <= 0) {
             return DEFAULT_TIMEOUT;
@@ -130,8 +126,8 @@ public final class Jobs {
         void run() throws CoreException;
     }
 
-    /// Runs `work` and tells whether the deadline cut it short. What it collected until then stays
-    /// valid. A cancellation for any other reason, such as the client going away, is passed on.
+    /// Runs `work` and tells whether the deadline cut it short. What it collected until then stays valid. A
+    /// cancellation for any other reason, such as the client going away, is passed on.
     public static boolean runUntil(Deadline deadline, Collecting work) throws CoreException {
         try {
             work.run();
@@ -145,8 +141,7 @@ public final class Jobs {
         }
     }
 
-    /// What the job returned, whatever the outcome. Absent when it returned nothing or is
-    /// still running.
+    /// What the job returned, whatever the outcome. Absent when it returned nothing or is still running.
     public static <T> @Nullable T value(Outcome<T> outcome) {
         return switch (outcome) {
             case Outcome.Completed<T>(T completed) -> completed;
@@ -156,19 +151,17 @@ public final class Jobs {
         };
     }
 
-    /// A monitor for work on the calling thread, outside a job: it reports progress to the client
-    /// and counts a client that went away, or a deadline that passed, as cancelled.
+    /// A monitor for work on the calling thread, outside a job: it reports progress to the client and counts a client
+    /// that went away, or a deadline that passed, as cancelled.
     public static IProgressMonitor monitor(CallContext context, //
                                            Deadline deadline) {
         return new ProgressBridge(new NullProgressMonitor(), context, deadline::passed);
     }
 
-    /// Runs `body` as a job named `MCP: name` and waits until it ends, the client disconnects or
-    /// the time runs out.
+    /// Runs `body` as a job named `MCP: name` and waits until it ends, the client disconnects or the time runs out.
     ///
     /// @param rule the scheduling rule, absent for work that touches no resources
-    /// @throws ToolFailure from the body, or for a [CoreException], whose status message the model
-    ///             can act on
+    /// @throws ToolFailure from the body, or for a [CoreException], whose status message the model can act on
     public static <T> Outcome<T> run(String name,
                                      @Nullable ISchedulingRule rule,
                                      CallContext context,
@@ -178,8 +171,8 @@ public final class Jobs {
         });
     }
 
-    /// Like [#run(String, ISchedulingRule, CallContext, Deadline, Body)], and hands a value to
-    /// `lateValue` when the job returns it after this method answered [Outcome.StillRunning].
+    /// Like [#run(String, ISchedulingRule, CallContext, Deadline, Body)], and hands a value to `lateValue` when the job
+    /// returns it after this method answered [Outcome.StillRunning].
     public static <T> Outcome<T> run(String name,
                                      @Nullable ISchedulingRule rule,
                                      CallContext context,

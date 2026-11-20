@@ -9,8 +9,7 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public interface TokenSource {
 
-    /// Raised when the token cannot be read or stored, for example because secure storage
-    /// is locked.
+    /// Raised when the token cannot be read or stored, for example because secure storage is locked.
     final class TokenException extends Exception {
 
         private static final long serialVersionUID = 1L;

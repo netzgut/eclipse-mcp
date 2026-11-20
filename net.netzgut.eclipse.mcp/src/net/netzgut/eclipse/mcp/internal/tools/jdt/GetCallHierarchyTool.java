@@ -60,8 +60,8 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `get_call_hierarchy`: the callers of a method, or the methods it calls, to a depth.
 ///
-/// Callers come from a reference search in the workspace sources. Callees come from the method's
-/// syntax tree, so a library method has no callees.
+/// Callers come from a reference search in the workspace sources. Callees come from the method's syntax tree, so a
+/// library method has no callees.
 @NullMarked
 public final class GetCallHierarchyTool extends JdtTool {
 
@@ -73,11 +73,10 @@ public final class GetCallHierarchyTool extends JdtTool {
 
     /// One entry of the tree.
     ///
-    /// @param callLines where the calls are: in this entry's file for callers, in the parent's file
-    ///            for callees
+    /// @param callLines where the calls are: in this entry's file for callers, in the parent's file for callees
     /// @param repeated the member is expanded elsewhere in the tree and not here
-    /// @param implicit the member has no declaration in source, such as a default constructor; its
-    ///            location is its type's
+    /// @param implicit the member has no declaration in source, such as a default constructor; its location is
+    ///            its type's
     record Entry(int depth,
                  JavaElements.Located member, //
                  List<Integer> callLines,
@@ -98,8 +97,7 @@ public final class GetCallHierarchyTool extends JdtTool {
         }
     }
 
-    /// The state of one call: the tree, the members that are or will be expanded, parsed
-    /// syntax trees.
+    /// The state of one call: the tree, the members that are or will be expanded, parsed syntax trees.
     private static final class Walk {
 
         private final JdtCall                                call;
@@ -138,19 +136,20 @@ public final class GetCallHierarchyTool extends JdtTool {
         }
     }
 
-    private static final String NAME = "get_call_hierarchy";
+    private static final String NAME  = "get_call_hierarchy";
     private static final String TITLE = "Get Call Hierarchy";
 
     private static final String DESCRIPTION =
         "Shows who calls a method or constructor (callers), or what it calls (callees), as a tree to a depth "
-        + "of up to "
-        + MAX_DEPTH
-        + ". Callers are searched in the workspace sources. Each entry has the "
-        + "lines of the calls. The tree is built level by level. A member is expanded once, where it is "
-        + "nearest the root; elsewhere it is marked repeated. A member without source declaration, such as a "
-        + "default constructor, is marked implicit.";
+                                              + "of up to "
+                                              + MAX_DEPTH
+                                              + ". Callers are searched in the workspace sources. Each entry has the "
+                                              + "lines of the calls. The tree is built level by level. A member is expanded once, where it is "
+                                              + "nearest the root; elsewhere it is marked repeated. A member without source declaration, such as a "
+                                              + "default constructor, is marked implicit.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {%s,
            "direction": {"type": "string", "enum": ["callers", "callees"], "description": "Default callers"},
            "depth": {"type": "integer", "minimum": 1, "maximum": %d, "description": "Levels to expand; default %d"},
@@ -168,17 +167,17 @@ public final class GetCallHierarchyTool extends JdtTool {
     }
 
     private static JsonObject outputSchema() {
-        JsonObject schema =
-            ListResult.outputSchema("calls",
-                                    """
-                                        {"type": "object", "properties": {
-                                           "depth": {"type": "integer", "description": "1 for direct callers or callees"},
-                                           "member": %s,
-                                           "callLines": {"type": "array", "items": {"type": "integer"},
-                                                         "description": "Lines of the calls: in this member's file for callers, in the parent's file for callees"},
-                                           "repeated": {"type": "boolean", "description": "Expanded elsewhere in the tree"},
-                                           "implicit": {"type": "boolean", "description": "No declaration in source; the location is its type's"}},
-                                         "required": ["depth", "member", "callLines"]}""".formatted(JavaElements.SCHEMA));
+        JsonObject schema = ListResult.outputSchema("calls",
+                                                    """
+                                                    {"type": "object", "properties": {
+                                                       "depth": {"type": "integer", "description": "1 for direct callers or callees"},
+                                                       "member": %s,
+                                                       "callLines": {"type": "array", "items": {"type": "integer"},
+                                                                     "description": "Lines of the calls: in this member's file for callers, in the parent's file for callees"},
+                                                       "repeated": {"type": "boolean", "description": "Expanded elsewhere in the tree"},
+                                                       "implicit": {"type": "boolean", "description": "No declaration in source; the location is its type's"}},
+                                                     "required": ["depth", "member", "callLines"]}"""
+                                                                                     .formatted(JavaElements.SCHEMA));
         JsonObject properties = schema.getAsJsonObject("properties");
         properties.add("method", JsonParser.parseString(JavaElements.SCHEMA));
         properties.add("direction", JsonParser.parseString("{\"type\": \"string\"}"));
@@ -226,8 +225,7 @@ public final class GetCallHierarchyTool extends JdtTool {
                                    .json(GetCallHierarchyTool::json));
     }
 
-    /// Expands the queued nodes level by level, until the depth, the cap or the deadline
-    /// is reached.
+    /// Expands the queued nodes level by level, until the depth, the cap or the deadline is reached.
     private static void expand(Walk walk) throws CoreException {
         while (walk.queue.isEmpty() == false && walk.full == false) {
             Node node = walk.queue.removeFirst();
@@ -405,8 +403,8 @@ public final class GetCallHierarchyTool extends JdtTool {
             }
         }
 
-        /// The method of a binding. JDT has no element for an implicit method, such as `values()`
-        /// of an enum or a record's accessor; it gets a handle on its type, which does not exist.
+        /// The method of a binding. JDT has no element for an implicit method, such as `values()` of an enum or a
+        /// record's accessor; it gets a handle on its type, which does not exist.
         private static @Nullable IMethod method(IMethodBinding binding) {
             if (binding.getJavaElement() instanceof IMethod method) {
                 return method;
@@ -431,8 +429,8 @@ public final class GetCallHierarchyTool extends JdtTool {
         }
     }
 
-    /// Adds an entry below `parent`, and queues it for expansion unless it is too deep, implicit,
-    /// or already expanded or queued elsewhere. An entry that cannot be described becomes a note.
+    /// Adds an entry below `parent`, and queues it for expansion unless it is too deep, implicit, or already expanded
+    /// or queued elsewhere. An entry that cannot be described becomes a note.
     private static void add(Node parent,
                             IMember member,
                             int depth,

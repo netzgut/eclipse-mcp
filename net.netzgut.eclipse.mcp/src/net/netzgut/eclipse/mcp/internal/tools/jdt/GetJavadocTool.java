@@ -37,37 +37,36 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `get_javadoc`: the documentation comment of a symbol, from its source.
 ///
-/// Library symbols have one only when their source is attached. Javadoc from a web location is
-/// not fetched.
+/// Library symbols have one only when their source is attached. Javadoc from a web location is not fetched.
 @NullMarked
 public final class GetJavadocTool extends JdtTool {
 
     private static final String  INHERIT_DOC = "{@inheritDoc}";
     private static final Pattern BLOCK_TAG   = Pattern.compile("(?m)^@\\w+");
-    private static final String NAME = "get_javadoc";
-    private static final String TITLE = "Get Javadoc";
+    private static final String  NAME        = "get_javadoc";
+    private static final String  TITLE       = "Get Javadoc";
 
     private static final String DESCRIPTION =
         "Returns the Javadoc of a Java type, method, field or package as written in its source, without the "
-        + "comment markers. Works for /** */ and /// comments. A method without one inherits it from the "
-        + "method it overrides, and {@inheritDoc} is filled in; from then names that method. A record "
-        + "component reads the record's @param. Library symbols need attached source.";
+                                              + "comment markers. Works for /** */ and /// comments. A method without one inherits it from the "
+                                              + "method it overrides, and {@inheritDoc} is filled in; from then names that method. A record "
+                                              + "component reads the record's @param. Library symbols need attached source.";
 
     private static final String INPUT_SCHEMA = """
-        {"type": "object", "properties": {%s},
-         "additionalProperties": false}
-        """.formatted(SymbolAddress.SCHEMA_PROPERTIES);
+                                               {"type": "object", "properties": {%s},
+                                                "additionalProperties": false}
+                                               """.formatted(SymbolAddress.SCHEMA_PROPERTIES);
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {
-           "symbol": %s,
-           "javadoc": {"type": "string", "description": "Absent when the symbol has none"},
-           "from": {"type": "string", "description": "The symbol the text was inherited from"},
-           "notes": {"type": "array", "items": {"type": "string"}},
-           "unsavedFiles": {"type": "array", "items": {"type": "string"}}},
-         "required": ["symbol"]}
-        """.formatted(JavaElements.SCHEMA)).getAsJsonObject();
+                               {"type": "object", "properties": {
+                                  "symbol": %s,
+                                  "javadoc": {"type": "string", "description": "Absent when the symbol has none"},
+                                  "from": {"type": "string", "description": "The symbol the text was inherited from"},
+                                  "notes": {"type": "array", "items": {"type": "string"}},
+                                  "unsavedFiles": {"type": "array", "items": {"type": "string"}}},
+                                "required": ["symbol"]}
+                               """.formatted(JavaElements.SCHEMA)).getAsJsonObject();
 
     public GetJavadocTool(Environment environment) {
         super(environment, NAME, TITLE, DESCRIPTION, INPUT_SCHEMA, OUTPUT_SCHEMA);
@@ -75,8 +74,8 @@ public final class GetJavadocTool extends JdtTool {
 
     /// A comment found for an element.
     ///
-    /// @param from the element whose source holds the comment, when it is another one: an overridden
-    ///            method, or the record of a component
+    /// @param from the element whose source holds the comment, when it is another one: an overridden method, or the
+    ///            record of a component
     private record Found(String text, //
                          @Nullable IJavaElement from) {
     }
@@ -118,8 +117,7 @@ public final class GetJavadocTool extends JdtTool {
         return call.single(text, json);
     }
 
-    /// The element's own comment with `{@inheritDoc}` resolved, else an inherited one. Absent when
-    /// there is none.
+    /// The element's own comment with `{@inheritDoc}` resolved, else an inherited one. Absent when there is none.
     private static @Nullable Found find(IJavaElement element, //
                                         JdtCall call) throws CoreException {
         if (element instanceof IPackageDeclaration
@@ -170,8 +168,8 @@ public final class GetJavadocTool extends JdtTool {
         return new Found(strip(own), null);
     }
 
-    /// Replaces `{@inheritDoc}` with the main description of the nearest overridden method with a
-    /// comment, after `skip`.
+    /// Replaces `{@inheritDoc}` with the main description of the nearest overridden method with a comment,
+    /// after `skip`.
     private static String resolveInheritDoc(String text,
                                             List<IMethod> overridden,
                                             @Nullable IMethod skip) throws CoreException {
@@ -196,8 +194,7 @@ public final class GetJavadocTool extends JdtTool {
         return text.replace(INHERIT_DOC, "");
     }
 
-    /// The methods the method overrides or implements, nearest first: same name and
-    /// parameter types.
+    /// The methods the method overrides or implements, nearest first: same name and parameter types.
     private static List<IMethod> overridden(IMethod method, //
                                             JdtCall call) throws CoreException {
         IType type = method.getDeclaringType();
@@ -287,8 +284,7 @@ public final class GetJavadocTool extends JdtTool {
         return null;
     }
 
-    /// The comment text without `/**`, `*/`, leading `*` or `///`, and without the
-    /// common indentation.
+    /// The comment text without `/**`, `*/`, leading `*` or `///`, and without the common indentation.
     static String strip(String comment) {
         String body = comment.strip();
         boolean markdown = body.startsWith("///");

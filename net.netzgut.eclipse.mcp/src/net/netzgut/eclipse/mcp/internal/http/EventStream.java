@@ -14,13 +14,12 @@ import com.google.gson.JsonObject;
 
 /// A Server-Sent Events response body that carries progress, keep-alive comments and the result.
 ///
-/// One writer thread owns the socket. The caller never writes, so a client that stops reading cannot
-/// block the Eclipse job that reports progress. Progress waits in a slot where the latest message
-/// wins. The writer sends a keep-alive comment when nothing else was sent for one interval.
+/// One writer thread owns the socket. The caller never writes, so a client that stops reading cannot block the Eclipse
+/// job that reports progress. Progress waits in a slot where the latest message wins. The writer sends a keep-alive
+/// comment when nothing else was sent for one interval.
 ///
-/// A write that blocks longer than the stall limit is cut off by [#checkStalled]: it interrupts the
-/// writer, which closes the socket channel. A failed write marks the stream broken; the client is
-/// gone, and the request counts as cancelled.
+/// A write that blocks longer than the stall limit is cut off by [#checkStalled]: it interrupts the writer, which closes
+/// the socket channel. A failed write marks the stream broken; the client is gone, and the request counts as cancelled.
 @NullMarked
 final class EventStream implements AutoCloseable {
 
@@ -46,8 +45,7 @@ final class EventStream implements AutoCloseable {
         this.writer.start();
     }
 
-    /// Hands a progress notification to the writer. Replaces one that was not written yet.
-    /// Never blocks.
+    /// Hands a progress notification to the writer. Replaces one that was not written yet. Never blocks.
     void send(JsonObject notification) {
         synchronized (this.lock) {
             this.progress = notification;
@@ -55,8 +53,7 @@ final class EventStream implements AutoCloseable {
         }
     }
 
-    /// Writes the result after any pending progress and waits until it is written or the
-    /// stream broke.
+    /// Writes the result after any pending progress and waits until it is written or the stream broke.
     void finish(JsonObject message) throws InterruptedException {
         synchronized (this.lock) {
             this.result = message;
@@ -71,8 +68,7 @@ final class EventStream implements AutoCloseable {
         return this.broken;
     }
 
-    /// Cuts off a write that has been blocked longer than `limit`. Called periodically by
-    /// a watchdog.
+    /// Cuts off a write that has been blocked longer than `limit`. Called periodically by a watchdog.
     void checkStalled(Duration limit) {
         long started = this.writeStartedNanos;
         if (started != 0 && System.nanoTime() - started > limit.toNanos()) {

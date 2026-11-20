@@ -17,31 +17,27 @@ import com.google.gson.JsonPrimitive;
 
 /// Answers the MCP methods of a stateless server with tools and resources.
 ///
-/// Every result carries `resultType` and the server's identity in `_meta`. Discovery, list and read
-/// results also carry `ttlMs` and `cacheScope`. An error inside a method is answered with HTTP
-/// status 200; only an unknown method gets 404. A [ToolFailure] becomes a tool result with `isError:
-/// true`. Anything else a tool throws, an [Error] included, becomes an internal error and goes to
-/// the error log.
+/// Every result carries `resultType` and the server's identity in `_meta`. Discovery, list and read results also carry
+/// `ttlMs` and `cacheScope`. An error inside a method is answered with HTTP status 200; only an unknown method gets 404.
+/// A [ToolFailure] becomes a tool result with `isError: true`. Anything else a tool throws, an [Error] included, becomes
+/// an internal error and goes to the error log.
 @NullMarked
 public final class McpServer {
 
-    /// Freshness of discovery and list results. Short, because the permission tiers can change the
-    /// tool list.
-    static final long LIST_TTL_MS = 60_000;
+    /// Freshness of discovery and list results. Short, because the permission tiers can change the tool list.
+    static final long LIST_TTL_MS = 60_000L;
 
     /// Freshness of a resource read. Resources show live editor and problem state.
-    static final long READ_TTL_MS = 0;
+    static final long READ_TTL_MS = 0L;
 
-    /// How many tool calls may run at once. The transport has more workers, so lists and reads
-    /// still get an answer.
+    /// How many tool calls may run at once. The transport has more workers, so lists and reads still get an answer.
     public static final int MAX_RUNNING_TOOL_CALLS = 24;
 
-    /// Every result depends on the workspace behind the token, so no cache may share it with
-    /// another caller.
+    /// Every result depends on the workspace behind the token, so no cache may share it with another caller.
     private static final String CACHE_SCOPE = "private";
 
-    /// Sees every answered request, for example to show the server's activity. Called on the
-    /// request's thread after the answer is computed. An exception it throws is ignored.
+    /// Sees every answered request, for example to show the server's activity. Called on the request's thread after the
+    /// answer is computed. An exception it throws is ignored.
     @FunctionalInterface
     public interface Observer {
 
@@ -79,8 +75,7 @@ public final class McpServer {
     }
 
     /// @param serverInfo name and version reported in every result
-    /// @param instructions guidance for the model on how to use the server, absent when there is
-    ///            none
+    /// @param instructions guidance for the model on how to use the server, absent when there is none
     /// @param tools the tools, asked on every request
     /// @param resources the resources, asked on every request
     /// @param observer sees every answered request
@@ -98,8 +93,7 @@ public final class McpServer {
              });
     }
 
-    /// @param errorLog receives what a tool throws besides a [ToolFailure]; the client gets an
-    ///            internal error
+    /// @param errorLog receives what a tool throws besides a [ToolFailure]; the client gets an internal error
     public McpServer(Implementation serverInfo,
                      @Nullable String instructions,
                      ToolCatalog tools,
@@ -115,8 +109,7 @@ public final class McpServer {
              MAX_RUNNING_TOOL_CALLS);
     }
 
-    /// A server that runs at most `maxRunningToolCalls` tool calls at once. Further calls get a
-    /// busy answer.
+    /// A server that runs at most `maxRunningToolCalls` tool calls at once. Further calls get a busy answer.
     McpServer(Implementation serverInfo,
               @Nullable String instructions,
               ToolCatalog tools,
@@ -366,8 +359,7 @@ public final class McpServer {
         return result;
     }
 
-    /// Every list fits on one page, so this server never hands out a cursor. Any cursor is
-    /// therefore invalid.
+    /// Every list fits on one page, so this server never hands out a cursor. Any cursor is therefore invalid.
     private static void rejectCursor(JsonObject params) throws InvalidParams {
         if (params.has("cursor")) {
             throw new InvalidParams("Invalid cursor: this server returns every list on one page", null);

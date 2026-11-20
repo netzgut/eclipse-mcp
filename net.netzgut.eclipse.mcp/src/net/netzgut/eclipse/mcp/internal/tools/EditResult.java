@@ -14,8 +14,8 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 
 /// The result of a tool that changed files: a summary, the unified diff per file, and notes.
 ///
-/// The text shows the diffs up to [#MAX_TEXT_LINES] lines, cut between hunks; the structured content
-/// always holds them in full.
+/// The text shows the diffs up to [#MAX_TEXT_LINES] lines, cut between hunks; the structured content always holds them
+/// in full.
 @NullMarked
 public final class EditResult {
 
@@ -40,20 +40,20 @@ public final class EditResult {
     /// The output schema of [#of].
     public static JsonObject outputSchema() {
         return JsonParser.parseString("""
-            {"type": "object", "properties": {
-               "files": {"type": "array", "items": {"type": "object", "properties": {
-                 %s, "diff": {"type": "string", "description": "Unified diff"}},
-                 "required": ["path", "diff"]}},
-               "changedLines": {"type": "integer"},
-               "notes": {"type": "array", "items": {"type": "string"}}},
-             "required": ["files", "changedLines"]}
-            """.formatted(Location.SCHEMA_PROPERTIES)).getAsJsonObject();
+                                      {"type": "object", "properties": {
+                                         "files": {"type": "array", "items": {"type": "object", "properties": {
+                                           %s, "diff": {"type": "string", "description": "Unified diff"}},
+                                           "required": ["path", "diff"]}},
+                                         "changedLines": {"type": "integer"},
+                                         "notes": {"type": "array", "items": {"type": "string"}}},
+                                       "required": ["files", "changedLines"]}
+                                      """.formatted(Location.SCHEMA_PROPERTIES)).getAsJsonObject();
     }
 
     /// The result: the summary, the diffs up to [#MAX_TEXT_LINES] lines, then the notes.
     ///
-    /// The text is cut only between hunks. Once a hunk does not fit, no later hunk is shown, and the
-    /// text names every file it does not show in full, with its changed lines.
+    /// The text is cut only between hunks. Once a hunk does not fit, no later hunk is shown, and the text names every
+    /// file it does not show in full, with its changed lines.
     public static ToolResult of(String summary, List<FileDiff> diffs, List<String> notes) {
         JsonArray files = new JsonArray();
         int changed = 0;

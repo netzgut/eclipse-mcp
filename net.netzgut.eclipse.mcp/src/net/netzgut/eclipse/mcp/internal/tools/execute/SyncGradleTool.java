@@ -24,22 +24,22 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `sync_gradle`: a Buildship synchronization of the Gradle build a project belongs to.
 ///
-/// This class uses Buildship, an optional dependency. Create it only when [#isAvailable] says
-/// Buildship is installed.
+/// This class uses Buildship, an optional dependency. Create it only when [#isAvailable] says Buildship is installed.
 @NullMarked
 public final class SyncGradleTool extends BaseTool {
 
     static final String BUILDSHIP = "org.eclipse.buildship.core";
 
-    private static final String NAME = "sync_gradle";
+    private static final String NAME  = "sync_gradle";
     private static final String TITLE = "Sync Gradle Project";
 
     private static final String DESCRIPTION =
         "Synchronizes a Gradle build with Eclipse through Buildship, like Gradle > Refresh Gradle Project: "
-        + "projects, source folders and dependencies follow the build files. Needed after changing "
-        + "build.gradle or settings.gradle. Synchronizes the whole build the given project belongs to.";
+                                              + "projects, source folders and dependencies follow the build files. Needed after changing "
+                                              + "build.gradle or settings.gradle. Synchronizes the whole build the given project belongs to.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string", "description": "A Gradle project, or any file or folder in it; absolute client path or /project/... path"},
            "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 1800,
@@ -49,9 +49,10 @@ public final class SyncGradleTool extends BaseTool {
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {"project": {"type": "string"}, "ok": {"type": "boolean"},
-         "message": {"type": "string"}}, "required": ["project", "ok"]}
-        """).getAsJsonObject();
+                               {"type": "object", "properties": {"project": {"type": "string"}, "ok": {"type": "boolean"},
+                                "message": {"type": "string"}}, "required": ["project", "ok"]}
+                               """)
+                  .getAsJsonObject();
 
     private final Environment environment;
 

@@ -13,10 +13,9 @@ import org.jspecify.annotations.NullMarked;
 
 /// JDT's own check for compile errors before a launch, reached through its delegate.
 ///
-/// The projects are the configuration's project and every project it requires, transitively, in
-/// build order. A problem is what JDT's launch counts as one. When the check finds one, Eclipse asks
-/// the user in a dialog whether to launch anyway, which would hold the call. So the tool refuses
-/// first, with the same verdict.
+/// The projects are the configuration's project and every project it requires, transitively, in build order. A problem
+/// is what JDT's launch counts as one. When the check finds one, Eclipse asks the user in a dialog whether to launch
+/// anyway, which would hold the call. So the tool refuses first, with the same verdict.
 @NullMarked
 final class LaunchCheck extends JavaLaunchDelegate {
 

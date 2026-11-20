@@ -34,25 +34,27 @@ public final class GetQuickFixesTool extends JdtTool {
                String description) {
     }
 
-    private static final String NAME = "get_quick_fixes";
+    private static final String NAME  = "get_quick_fixes";
     private static final String TITLE = "Get Quick Fixes";
 
     private static final String DESCRIPTION =
         "Lists the quick fixes Eclipse offers for a problem, such as adding an import or creating a missing "
-        + "method. Pass the markerId from get_problems. Changes nothing; each fix has an index for "
-        + "apply_quick_fix.";
+                                              + "method. Pass the markerId from get_problems. Changes nothing; each fix has an index for "
+                                              + "apply_quick_fix.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "markerId": {"type": "integer", "format": "int64", "minimum": 0, "description": "The markerId of a problem from get_problems"}},
          "required": ["markerId"], "additionalProperties": false}
         """;
 
     private static final JsonObject OUTPUT_SCHEMA =
-        ListResult.outputSchema("fixes", """
-        {"type": "object", "properties": {"index": {"type": "integer"}, "label": {"type": "string"},
-         "description": {"type": "string"}}, "required": ["index", "label"]}
-        """);
+        ListResult.outputSchema("fixes",
+                                """
+                                {"type": "object", "properties": {"index": {"type": "integer"}, "label": {"type": "string"},
+                                 "description": {"type": "string"}}, "required": ["index", "label"]}
+                                """);
 
     public GetQuickFixesTool(Environment environment) {
         super(environment, NAME, TITLE, DESCRIPTION, INPUT_SCHEMA, OUTPUT_SCHEMA);

@@ -23,20 +23,20 @@ import net.netzgut.eclipse.mcp.internal.tools.Page;
 import net.netzgut.eclipse.mcp.internal.tools.SymbolAddress;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `get_type_hierarchy`: the superclasses and interfaces of a type, and its subtypes in
-/// the workspace.
+/// `get_type_hierarchy`: the superclasses and interfaces of a type, and its subtypes in the workspace.
 @NullMarked
 public final class GetTypeHierarchyTool extends JdtTool {
 
-    private static final String NAME = "get_type_hierarchy";
+    private static final String NAME  = "get_type_hierarchy";
     private static final String TITLE = "Get Type Hierarchy";
 
     private static final String DESCRIPTION =
         "Shows the type hierarchy of a Java type: its superclass chain, all interfaces it implements, and "
-        + "all subtypes and implementations in the workspace. For a method or field it uses the declaring "
-        + "type. The subtypes are paged.";
+                                              + "all subtypes and implementations in the workspace. For a method or field it uses the declaring "
+                                              + "type. The subtypes are paged.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {%s,
            "direction": {"type": "string", "enum": ["supertypes", "subtypes", "both"],
                          "description": "Which side of the hierarchy; default both"},
@@ -55,10 +55,13 @@ public final class GetTypeHierarchyTool extends JdtTool {
         JsonObject schema = ListResult.outputSchema("subtypes", JavaElements.SCHEMA);
         JsonObject properties = schema.getAsJsonObject("properties");
         properties.add("type", JsonParser.parseString(JavaElements.SCHEMA));
-        properties.add("superclasses", JsonParser.parseString("""
-            {"type": "array", "items": %s, "description": "Nearest first"}""".formatted(JavaElements.SCHEMA)));
-        properties.add("interfaces", JsonParser.parseString("""
-            {"type": "array", "items": %s}""".formatted(JavaElements.SCHEMA)));
+        properties.add("superclasses",
+                       JsonParser.parseString("""
+                                              {"type": "array", "items": %s, "description": "Nearest first"}"""
+                                                                             .formatted(JavaElements.SCHEMA)));
+        properties.add("interfaces",
+                       JsonParser.parseString("""
+                                              {"type": "array", "items": %s}""".formatted(JavaElements.SCHEMA)));
         schema.getAsJsonArray("required").add("type");
         return schema;
     }

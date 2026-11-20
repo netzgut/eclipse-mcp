@@ -12,9 +12,8 @@ import org.jspecify.annotations.Nullable;
 
 /// Decides whether an HTTP request may reach the MCP endpoint, before its body is read.
 ///
-/// The checks run in this order: `Host` (DNS rebinding), `Origin` (web pages), method, bearer token,
-/// content type, `Accept`. A browser's CORS preflight is checked by [#checkPreflight] instead: it
-/// carries no token.
+/// The checks run in this order: `Host` (DNS rebinding), `Origin` (web pages), method, bearer token, content type,
+/// `Accept`. A browser's CORS preflight is checked by [#checkPreflight] instead: it carries no token.
 @NullMarked
 public final class RequestGuard {
 
@@ -84,15 +83,13 @@ public final class RequestGuard {
         return "OPTIONS".equals(method) && headers.get("Origin") != null;
     }
 
-    /// The refusal for a CORS preflight, or absent when its origin is allowed. A preflight carries
-    /// no token.
+    /// The refusal for a CORS preflight, or absent when its origin is allowed. A preflight carries no token.
     public static @Nullable Refusal checkPreflight(HeaderLookup headers, //
                                                    TransportConfig config) {
         return checkHostAndOrigin(headers, config);
     }
 
-    /// The CORS response headers for an allowed origin, on a preflight answer and on
-    /// every response.
+    /// The CORS response headers for an allowed origin, on a preflight answer and on every response.
     public static Map<String, String> corsHeaders(String origin) {
         Map<String, String> headers = LinkedHashMap.newLinkedHashMap(5);
         headers.put("Access-Control-Allow-Origin", origin);
@@ -103,8 +100,7 @@ public final class RequestGuard {
         return headers;
     }
 
-    /// The host name of a `Host` header value, lower case and without port. Absent for a malformed
-    /// value.
+    /// The host name of a `Host` header value, lower case and without port. Absent for a malformed value.
     ///
     /// `localhost:5189` gives `localhost`, `[::1]:5189` gives `::1`.
     static @Nullable String hostName(@Nullable String hostHeader) {
@@ -135,8 +131,8 @@ public final class RequestGuard {
         return value.substring(0, colon);
     }
 
-    /// Whether an `Accept` header accepts a media type, through the type itself, `type/*` or `*/*`.
-    /// The most specific range decides, so `*/*, text/event-stream;q=0` refuses the stream.
+    /// Whether an `Accept` header accepts a media type, through the type itself, `type/*` or `*/*`. The most specific
+    /// range decides, so `*/*, text/event-stream;q=0` refuses the stream.
     static boolean accepts(@Nullable String accept, //
                            String mediaType) {
         if (accept == null) {
@@ -192,8 +188,8 @@ public final class RequestGuard {
         return null;
     }
 
-    /// Compares in constant time for tokens of equal length, so the time taken does not reveal a
-    /// prefix. The scheme is case-insensitive, as HTTP defines it.
+    /// Compares in constant time for tokens of equal length, so the time taken does not reveal a prefix. The scheme is
+    /// case-insensitive, as HTTP defines it.
     private static boolean hasToken(@Nullable String authorization, String token) {
         if (authorization == null
             || authorization.regionMatches(true, //
@@ -211,8 +207,7 @@ public final class RequestGuard {
         return MessageDigest.isEqual(presented, expected);
     }
 
-    /// `application/json` without a charset, or with UTF-8: the only encoding JSON allows
-    /// between systems.
+    /// `application/json` without a charset, or with UTF-8: the only encoding JSON allows between systems.
     private static boolean isUtf8Json(@Nullable String contentType) {
         if (contentType == null) {
             return false;

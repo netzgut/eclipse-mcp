@@ -33,8 +33,8 @@ import net.netzgut.eclipse.mcp.internal.tools.SymbolAddress;
 
 /// Finds the Java element a [SymbolAddress] names.
 ///
-/// Every failure is a [ToolFailure] that says what to pass instead, such as the column of the wanted
-/// occurrence or the parameter types of the wanted overload.
+/// Every failure is a [ToolFailure] that says what to pass instead, such as the column of the wanted occurrence or the
+/// parameter types of the wanted overload.
 @NullMarked
 public final class SymbolResolver {
 
@@ -121,8 +121,7 @@ public final class SymbolResolver {
                        .next();
     }
 
-    /// The element at an offset, absent where Eclipse resolves nothing, such as in a comment
-    /// or string.
+    /// The element at an offset, absent where Eclipse resolves nothing, such as in a comment or string.
     private static @Nullable IJavaElement select(ICompilationUnit unit, //
                                                  int offset,
                                                  String name) throws CoreException {
@@ -218,8 +217,8 @@ public final class SymbolResolver {
                                                                                   overloads(named)));
     }
 
-    /// The methods of the name in the types, most derived first. An overridden method is left out:
-    /// the overriding one, which comes earlier, has the same parameter types.
+    /// The methods of the name in the types, most derived first. An overridden method is left out: the overriding one,
+    /// which comes earlier, has the same parameter types.
     private static List<IMethod> inheritedMethods(List<IType> types, //
                                                   String name) throws CoreException {
         Map<List<String>, IMethod> methods = new LinkedHashMap<>();
@@ -238,8 +237,8 @@ public final class SymbolResolver {
                      .toList();
     }
 
-    /// A type by name: qualified, such as `com.x.Foo.Inner`, or starting with a simple name, such
-    /// as `Foo`, `Foo.Inner` or `Map.Entry`.
+    /// A type by name: qualified, such as `com.x.Foo.Inner`, or starting with a simple name, such as `Foo`, `Foo.Inner`
+    /// or `Map.Entry`.
     private static IType type(String name, //
                               IProgressMonitor monitor) throws ToolFailure, CoreException {
         if (name.contains(".") == false) {
@@ -267,8 +266,8 @@ public final class SymbolResolver {
         return nested;
     }
 
-    /// The first segment as a simple type name, then member types down the other segments. Absent
-    /// when no type has that name or no such member type.
+    /// The first segment as a simple type name, then member types down the other segments. Absent when no type has that
+    /// name or no such member type.
     private static @Nullable IType nested(String name, //
                                           IProgressMonitor monitor) throws ToolFailure, CoreException {
         String[] segments = name.split("\\.");
@@ -328,8 +327,7 @@ public final class SymbolResolver {
                                                                                                              listed));
     }
 
-    /// The types with this simple name, by qualified name, a source type before a binary one of the
-    /// same name.
+    /// The types with this simple name, by qualified name, a source type before a binary one of the same name.
     private static Map<String, IType> typesNamed(String name, //
                                                  IProgressMonitor monitor) throws CoreException {
         Map<String, IType> found = new LinkedHashMap<>();

@@ -35,15 +35,13 @@ import net.netzgut.eclipse.mcp.internal.protocol.CallTimings;
 
 /// Brings the workspace up to date with the disk before a tool reads code state.
 ///
-/// The agent edits files on disk, outside Eclipse. [#ensure] refreshes the touched resources and
-/// then waits for the auto-build, so problems and compiled classes match the files. A project is
-/// refreshed only where it holds code, see [Reach#CODE], unless the caller asks for everything. With
-/// "Build Automatically" off it builds the affected projects itself and says so; the setting stays
-/// off. It builds only when the caller allows it: a build runs project code, so only the build and
-/// test tier may.
+/// The agent edits files on disk, outside Eclipse. [#ensure] refreshes the touched resources and then waits for the
+/// auto-build, so problems and compiled classes match the files. A project is refreshed only where it holds code, see
+/// [Reach#CODE], unless the caller asks for everything. With "Build Automatically" off it builds the affected projects
+/// itself and says so; the setting stays off. It builds only when the caller allows it: a build runs project code, so
+/// only the build and test tier may.
 ///
-/// Call it outside every job: waiting for the build from inside a job that holds a rule
-/// can deadlock.
+/// Call it outside every job: waiting for the build from inside a job that holds a rule can deadlock.
 @NullMarked
 public final class Freshness {
 
@@ -65,9 +63,8 @@ public final class Freshness {
     /// How far the refresh of a project reaches.
     public enum Reach {
 
-        /// The folders that hold code: every top-level folder except derived ones, such as build
-        /// output, the caches `.git` and `.gradle`, and folders that are other projects, which are
-        /// refreshed as projects of their own.
+        /// The folders that hold code: every top-level folder except derived ones, such as build output, the caches
+        /// `.git` and `.gradle`, and folders that are other projects, which are refreshed as projects of their own.
         CODE,
 
         /// Everything on disk, for an explicit refresh such as after a git checkout.
@@ -79,18 +76,17 @@ public final class Freshness {
                                       + "Results may change when the build ends; call again then.";
 
     /// How long a read waits for a rule a build holds before it goes on without refreshing.
-    private static final Duration BUSY_WAIT = Duration.ofMillis(200);
+    private static final Duration BUSY_WAIT = Duration.ofMillis(200L);
 
     /// Top-level folders of tools that never hold code, even where they are not marked derived.
     private static final Set<String> CACHES = Set.of(".git", ".gradle");
 
     /// How often the wait for the auto-build checks for one that was scheduled again.
-    private static final long AUTO_BUILD_POLL_MILLIS = 20;
+    private static final long AUTO_BUILD_POLL_MILLIS = 20L;
 
     /// Refreshes the resources and waits for, or runs, the build.
     ///
-    /// @return notes for the result, such as which projects were built; empty when the
-    ///         auto-build ran
+    /// @return notes for the result, such as which projects were built; empty when the auto-build ran
     public static List<String> ensure(Collection<IResource> resources,
                                       Build build,
                                       IProgressMonitor monitor) throws CoreException {
@@ -99,8 +95,7 @@ public final class Freshness {
 
     /// Refreshes the resources as far as `reach` says and waits for, or runs, the build.
     ///
-    /// @return notes for the result, such as which projects were built; empty when the
-    ///         auto-build ran
+    /// @return notes for the result, such as which projects were built; empty when the auto-build ran
     public static List<String> ensure(Collection<IResource> resources,
                                       Reach reach,
                                       Build build,
@@ -142,7 +137,9 @@ public final class Freshness {
         }
 
         projects.addAll(required);
+
         changes.phase("build");
+
         long building = System.nanoTime();
         try {
             return build(projects, build, monitor);
@@ -152,9 +149,8 @@ public final class Freshness {
         }
     }
 
-    /// Refreshes only `resource`, for a call that reads its text alone, such as an outline. The
-    /// projects it requires and the build cannot change that text, so neither is refreshed nor
-    /// waited for.
+    /// Refreshes only `resource`, for a call that reads its text alone, such as an outline. The projects it requires
+    /// and the build cannot change that text, so neither is refreshed nor waited for.
     ///
     /// @return [#BUSY] when a build held the project, else empty
     public static List<String> ensureText(IResource resource, //
@@ -194,8 +190,7 @@ public final class Freshness {
         return ensure(projects, reach, build, monitor);
     }
 
-    /// Every open project the given ones require, transitively: project references and Java build
-    /// path entries.
+    /// Every open project the given ones require, transitively: project references and Java build path entries.
     static Set<IProject> required(Collection<IProject> projects) throws CoreException {
         Set<IProject> found = new LinkedHashSet<>();
         Deque<IProject> pending = new ArrayDeque<>(projects);
@@ -220,8 +215,7 @@ public final class Freshness {
         return found;
     }
 
-    /// The rule a refresh of `resource` needs, taken on its project so a missing file's parent is
-    /// covered too.
+    /// The rule a refresh of `resource` needs, taken on its project so a missing file's parent is covered too.
     private static @Nullable ISchedulingRule refreshRule(IResource resource) {
         IResource scope = resource;
         IProject project = resource.getProject();
@@ -241,8 +235,8 @@ public final class Freshness {
         void run() throws CoreException;
     }
 
-    /// Runs `work` holding `rule`, unless another job holds a conflicting rule, such as a running
-    /// build. Then it waits only [#BUSY_WAIT] and does nothing: a read must not wait for a build.
+    /// Runs `work` holding `rule`, unless another job holds a conflicting rule, such as a running build. Then it waits
+    /// only [#BUSY_WAIT] and does nothing: a read must not wait for a build.
     ///
     /// @return whether the work ran
     static boolean whenFree(@Nullable ISchedulingRule rule, //
@@ -320,8 +314,7 @@ public final class Freshness {
         }
     }
 
-    /// Whether a top-level folder can hold code: it is not derived, not a cache, and not
-    /// another project.
+    /// Whether a top-level folder can hold code: it is not derived, not a cache, and not another project.
     static boolean holdsCode(IFolder folder, //
                              Set<IPath> projectLocations) {
         if (folder.isDerived() || CACHES.contains(folder.getName())) {
@@ -352,9 +345,9 @@ public final class Freshness {
 
     /// Waits until no auto-build is pending, and starts each one that sleeps.
     ///
-    /// Every workspace operation, even one that changed nothing, schedules the auto-build after a
-    /// delay of 100 to 500 ms, and an operation of another thread can schedule it again. Joining the
-    /// family would sit out each delay; an auto-build with nothing to do ends at once.
+    /// Every workspace operation, even one that changed nothing, schedules the auto-build after a delay of 100 to 500
+    /// ms, and an operation of another thread can schedule it again. Joining the family would sit out each delay; an
+    /// auto-build with nothing to do ends at once.
     private static void awaitAutoBuild(IProgressMonitor monitor) throws InterruptedException {
         IJobManager jobs = Job.getJobManager();
         Job[] pending = jobs.find(ResourcesPlugin.FAMILY_AUTO_BUILD);

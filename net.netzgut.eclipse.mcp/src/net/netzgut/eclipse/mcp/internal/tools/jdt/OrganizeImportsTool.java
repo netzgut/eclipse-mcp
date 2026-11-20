@@ -36,21 +36,22 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `organize_imports`: Eclipse's Organize Imports on a Java file or every file of a package.
 ///
-/// A simple name that several types match is left alone and reported, unless `imports` names the one
-/// to use.
+/// A simple name that several types match is left alone and reported, unless `imports` names the one to use.
 @NullMarked
 public final class OrganizeImportsTool extends JdtTool {
-    private static final String NAME = "organize_imports";
+
+    private static final String NAME  = "organize_imports";
     private static final String TITLE = "Organize Imports";
 
     private static final String DESCRIPTION =
         "Runs Eclipse's Organize Imports on a Java file or on every file of a package folder: adds missing "
-        + "imports, removes unused ones and sorts them by the project's import order. A name several types "
-        + "match is reported and left alone; pass the wanted type in imports. The change is saved and can "
-        + "be undone with Edit > Undo in Eclipse. Returns the diff. Refused when a file has unsaved changes "
-        + "in Eclipse.";
+                                              + "imports, removes unused ones and sorts them by the project's import order. A name several types "
+                                              + "match is reported and left alone; pass the wanted type in imports. The change is saved and can "
+                                              + "be undone with Edit > Undo in Eclipse. Returns the diff. Refused when a file has unsaved changes "
+                                              + "in Eclipse.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string", "description": "Java file or package folder; absolute client path or /project/... path"},
            "imports": {"type": "array", "items": {"type": "string"},

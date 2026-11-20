@@ -23,32 +23,33 @@ public final class GetDefinitionTool extends JdtTool {
     /// Longer declarations are cut; the result says so.
     static final int MAX_SOURCE_LINES = 100;
 
-    private static final String NAME = "get_definition";
+    private static final String NAME  = "get_definition";
     private static final String TITLE = "Get Definition";
 
     private static final String DESCRIPTION =
         "Goes to the declaration of a Java symbol: a type, method, field, parameter or local variable. "
-        + "Name the symbol where it is used (path, line and name) or by qualified name. Returns its kind, "
-        + "qualified name, location and declaration source, cut at "
-        + MAX_SOURCE_LINES
-        + " lines. Library "
-        + "symbols have source only when it is attached.";
+                                              + "Name the symbol where it is used (path, line and name) or by qualified name. Returns its kind, "
+                                              + "qualified name, location and declaration source, cut at "
+                                              + MAX_SOURCE_LINES
+                                              + " lines. Library "
+                                              + "symbols have source only when it is attached.";
 
     private static final String INPUT_SCHEMA = """
-        {"type": "object", "properties": {%s},
-         "additionalProperties": false}
-        """.formatted(SymbolAddress.SCHEMA_PROPERTIES);
+                                               {"type": "object", "properties": {%s},
+                                                "additionalProperties": false}
+                                               """.formatted(SymbolAddress.SCHEMA_PROPERTIES);
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {
-           "definition": %s,
-           "source": {"type": "string", "description": "Declaration source, absent without source"},
-           "sourceCut": {"type": "boolean"},
-           "notes": {"type": "array", "items": {"type": "string"}},
-           "unsavedFiles": {"type": "array", "items": {"type": "string"}}},
-         "required": ["definition"]}
-        """.formatted(JavaElements.SCHEMA)).getAsJsonObject();
+                               {"type": "object", "properties": {
+                                  "definition": %s,
+                                  "source": {"type": "string", "description": "Declaration source, absent without source"},
+                                  "sourceCut": {"type": "boolean"},
+                                  "notes": {"type": "array", "items": {"type": "string"}},
+                                  "unsavedFiles": {"type": "array", "items": {"type": "string"}}},
+                                "required": ["definition"]}
+                               """.formatted(JavaElements.SCHEMA))
+                  .getAsJsonObject();
 
     public GetDefinitionTool(Environment environment) {
         super(environment, NAME, TITLE, DESCRIPTION, INPUT_SCHEMA, OUTPUT_SCHEMA);

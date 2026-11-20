@@ -36,13 +36,12 @@ import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
-/// Runs JUnit tests through a temporary JUnit launch configuration, as Run As > JUnit Test does,
-/// and collects the results from JDT's test run listener. The run also shows in the JUnit view.
+/// Runs JUnit tests through a temporary JUnit launch configuration, as Run As > JUnit Test does, and collects the
+/// results from JDT's test run listener. The run also shows in the JUnit view.
 @NullMarked
 public final class JUnitRuns {
 
-    /// What to run: a class, a method of it, or a container such as a package, source folder or
-    /// project.
+    /// What to run: a class, a method of it, or a container such as a package, source folder or project.
     ///
     /// @param type the test class, absent for a container
     /// @param method a test method of `type`, absent for all of them
@@ -64,8 +63,7 @@ public final class JUnitRuns {
 
     /// One test case.
     ///
-    /// @param name the method, or [#CLASS_LEVEL] for a failure of the class itself, such as in
-    ///            `@BeforeAll`
+    /// @param name the method, or [#CLASS_LEVEL] for a failure of the class itself, such as in `@BeforeAll`
     /// @param trace the failure trace, cut and without JUnit's own frames; empty when it passed
     public record TestCase(String className, //
                            String name,
@@ -76,8 +74,7 @@ public final class JUnitRuns {
 
     /// The result of a run.
     ///
-    /// @param finished whether JUnit reported the end of the run; false when it was stopped or the
-    ///            VM died
+    /// @param finished whether JUnit reported the end of the run; false when it was stopped or the VM died
     public record Run(List<TestCase> tests, //
                       boolean finished, //
                       ILaunch launch) {
@@ -126,8 +123,8 @@ public final class JUnitRuns {
         throw new ToolFailure("There is no JUnit 5 or 6 on the build path of %s.".formatted(project.getElementName()));
     }
 
-    /// The major version in a jar name such as `junit-jupiter-api-6.1.3.jar`, -1 when there is
-    /// none. JUnit Platform 1.x belongs to JUnit 5, Platform 6 to JUnit 6.
+    /// The major version in a jar name such as `junit-jupiter-api-6.1.3.jar`, -1 when there is none. JUnit Platform 1.x
+    /// belongs to JUnit 5, Platform 6 to JUnit 6.
     static int majorVersion(String fileName) {
         Matcher matcher = VERSION.matcher(fileName);
         if (matcher.find()) {
@@ -174,9 +171,8 @@ public final class JUnitRuns {
         return configuration;
     }
 
-    /// The test name JDT's launch expects for a method. A method with parameters is followed by
-    /// their erased, fully qualified type names in parentheses, as `check(java.lang.String, int[])`;
-    /// a nested type is named with `$`.
+    /// The test name JDT's launch expects for a method. A method with parameters is followed by their erased, fully
+    /// qualified type names in parentheses, as `check(java.lang.String, int[])`; a nested type is named with `$`.
     static String testName(IMethod method) throws JavaModelException {
         String[] parameters = method.getParameterTypes();
         if (parameters.length == 0) {
@@ -191,8 +187,7 @@ public final class JUnitRuns {
         return method.getElementName() + "(" + String.join(", ", names) + ")";
     }
 
-    /// The erased, fully qualified name of a parameter type, resolved in the method's
-    /// declaring type.
+    /// The erased, fully qualified name of a parameter type, resolved in the method's declaring type.
     private static String qualifiedType(IMethod method, //
                                         String signature) throws JavaModelException {
         int dimensions = Signature.getArrayCount(signature);
@@ -231,9 +226,8 @@ public final class JUnitRuns {
         return declaring != null && declaring.getTypeParameter(name).exists();
     }
 
-    /// Launches the configuration and waits until JUnit reports the end, the test VM is gone, or
-    /// the monitor is cancelled. A cancelled run is terminated and returns the tests that finished
-    /// so far.
+    /// Launches the configuration and waits until JUnit reports the end, the test VM is gone, or the monitor is
+    /// cancelled. A cancelled run is terminated and returns the tests that finished so far.
     ///
     /// @param started called with the launch as soon as it exists
     public static Run run(ILaunchConfigurationWorkingCopy configuration,
@@ -299,8 +293,8 @@ public final class JUnitRuns {
         }
     }
 
-    /// The failures JUnit reported on test classes themselves, such as an exception in
-    /// `@BeforeAll`. Their tests never ran, so no test case reports them.
+    /// The failures JUnit reported on test classes themselves, such as an exception in `@BeforeAll`. Their tests never
+    /// ran, so no test case reports them.
     static List<TestCase> classFailures(ITestElementContainer container) {
         List<TestCase> failures = new ArrayList<>();
         for (ITestElement child : container.getChildren()) {
@@ -364,8 +358,7 @@ public final class JUnitRuns {
         return NOISE.stream().anyMatch(frame::startsWith);
     }
 
-    /// The trace without the frames of JUnit, the test runner and reflection, cut at a fixed number
-    /// of lines.
+    /// The trace without the frames of JUnit, the test runner and reflection, cut at a fixed number of lines.
     static String trimTrace(String trace) {
         List<String> kept = new ArrayList<>();
         int dropped = 0;

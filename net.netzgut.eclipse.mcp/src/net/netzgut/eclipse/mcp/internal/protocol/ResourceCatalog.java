@@ -32,8 +32,7 @@ public interface ResourceCatalog {
         }
     }
 
-    /// A family of resources whose URIs follow an RFC 6570 template, such
-    /// as `eclipse://problems/{project}`.
+    /// A family of resources whose URIs follow an RFC 6570 template, such as `eclipse://problems/{project}`.
     record Template(String uriTemplate, //
                     String name,
                     String description,

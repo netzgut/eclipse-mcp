@@ -14,8 +14,8 @@ import com.google.gson.JsonObject;
 
 /// Where the time of a tool call went, written to the result's `_meta` for benchmarks.
 ///
-/// A tool call runs on the request's thread, so the phases are collected per thread. Outside a call,
-/// [#add] and [#changed] do nothing.
+/// A tool call runs on the request's thread, so the phases are collected per thread. Outside a call, [#add] and
+/// [#changed] do nothing.
 @NullMarked
 public final class CallTimings {
 

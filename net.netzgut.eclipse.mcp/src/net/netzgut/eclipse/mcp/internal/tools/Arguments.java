@@ -11,8 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-/// The arguments of a call after [InputSchema#validate]: types, ranges and required names are
-/// already checked.
+/// The arguments of a call after [InputSchema#validate]: types, ranges and required names are already checked.
 ///
 /// A `null` value counts as absent.
 @NullMarked
@@ -88,8 +87,8 @@ public final class Arguments {
         return optionalString(CURSOR);
     }
 
-    /// The call without its cursor: the tool name and the other arguments in key order. A cursor is
-    /// valid only for the query it came from; see [Page].
+    /// The call without its cursor: the tool name and the other arguments in key order. A cursor is valid only for the
+    /// query it came from; see [Page].
     public String query() {
         Map<String, JsonElement> sorted = new TreeMap<>(this.values.asMap());
         sorted.remove(CURSOR);

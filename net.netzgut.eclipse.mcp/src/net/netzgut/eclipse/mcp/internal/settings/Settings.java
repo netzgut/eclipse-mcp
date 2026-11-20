@@ -72,8 +72,7 @@ public record Settings(boolean enabled,
         pathMappings = List.copyOf(pathMappings);
     }
 
-    /// The settings of a workspace nobody configured: off, loopback, port 5189, all tiers, every
-    /// launch allowed.
+    /// The settings of a workspace nobody configured: off, loopback, port 5189, all tiers, every launch allowed.
     public static Settings defaults(String workspaceName) {
         return new Settings(false,
                             workspaceName,
@@ -86,8 +85,7 @@ public record Settings(boolean enabled,
                             false);
     }
 
-    /// Reads settings from preference values. A missing or malformed value falls back to its
-    /// default.
+    /// Reads settings from preference values. A missing or malformed value falls back to its default.
     ///
     /// @param preferences returns the stored value of a key, absent when none is stored
     public static Settings read(Function<String, @Nullable String> preferences, //
@@ -160,8 +158,8 @@ public record Settings(boolean enabled,
         return problems;
     }
 
-    /// What is wrong with path mapping lines as entered, one message per line. Empty when all are
-    /// valid. A line is `client prefix=host prefix`, both absolute paths.
+    /// What is wrong with path mapping lines as entered, one message per line. Empty when all are valid. A line is
+    /// `client prefix=host prefix`, both absolute paths.
     public static List<String> mappingProblems(List<String> lines) {
         List<String> problems = new ArrayList<>();
         for (String line : lines) {

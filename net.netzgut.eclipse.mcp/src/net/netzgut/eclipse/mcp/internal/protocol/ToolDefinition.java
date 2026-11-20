@@ -11,8 +11,7 @@ import com.google.gson.JsonObject;
 /// @param title a display name, absent when the name serves
 /// @param description what the tool does, written for the model
 /// @param inputSchema the JSON Schema of the arguments object
-/// @param outputSchema the JSON Schema of `structuredContent`, absent for a tool without structured
-///            output
+/// @param outputSchema the JSON Schema of `structuredContent`, absent for a tool without structured output
 /// @param annotations behaviour hints such as `readOnlyHint`, absent when there are none
 @NullMarked
 public record ToolDefinition(String name,

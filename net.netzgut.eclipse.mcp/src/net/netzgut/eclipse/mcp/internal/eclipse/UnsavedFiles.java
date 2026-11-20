@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 
 /// Files with unsaved changes in an editor.
 ///
-/// Reads Eclipse's file buffers, which every text editor uses. That needs no UI thread, so a modal
-/// dialog cannot block it.
+/// Reads Eclipse's file buffers, which every text editor uses. That needs no UI thread, so a modal dialog cannot
+/// block it.
 @NullMarked
 public final class UnsavedFiles {
 
@@ -34,8 +34,8 @@ public final class UnsavedFiles {
         return paths;
     }
 
-    /// The note for a run of `project` when it has files with unsaved changes. Absent when it has
-    /// none. The run uses the files on disk, so those changes are not part of it.
+    /// The note for a run of `project` when it has files with unsaved changes. Absent when it has none. The run uses
+    /// the files on disk, so those changes are not part of it.
     public static @Nullable String runNote(IProject project, //
                                            PathContext paths) {
         IPath location = project.getLocation();
@@ -55,8 +55,7 @@ public final class UnsavedFiles {
                                                                               String.join(", ", unsaved));
     }
 
-    /// A buffer's location is a workspace path for a workspace file and a file system
-    /// path otherwise.
+    /// A buffer's location is a workspace path for a workspace file and a file system path otherwise.
     private static String hostPath(IPath location) {
         IResource resource = ResourcesPlugin.getWorkspace().getRoot().findMember(location);
         if (resource != null) {

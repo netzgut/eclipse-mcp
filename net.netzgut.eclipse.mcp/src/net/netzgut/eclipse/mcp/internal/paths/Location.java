@@ -5,21 +5,20 @@ import org.jspecify.annotations.Nullable;
 
 import com.google.gson.JsonObject;
 
-/// Where a result item is: its path in the best known form, plus its project and the path inside
-/// it.
+/// Where a result item is: its path in the best known form, plus its project and the path inside it.
 ///
-/// A client that cannot use `path`, because it is a workspace or host path, rebuilds its own path
-/// from `project` and `projectPath`.
+/// A client that cannot use `path`, because it is a workspace or host path, rebuilds its own path from `project` and
+/// `projectPath`.
 ///
 /// @param path the path in the client's form where known, else a workspace or host path
 /// @param project the project that contains it, absent outside every project
-/// @param projectPath the path inside the project, such as `src/com/x/A.java`; absent outside
-///            every project
+/// @param projectPath the path inside the project, such as `src/com/x/A.java`; absent outside every project
 @NullMarked
 public record Location(String path, @Nullable String project, @Nullable String projectPath) {
 
     /// The JSON schema properties [#addTo] writes, to splice into an item schema.
-    public static final String SCHEMA_PROPERTIES = """
+    public static final String SCHEMA_PROPERTIES =
+        """
         "path": {"type": "string"},
         "project": {"type": "string"},
         "projectPath": {"type": "string", "description": "Path inside the project"}""";

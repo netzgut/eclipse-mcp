@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
 import net.netzgut.eclipse.mcp.internal.Activator;
 import net.netzgut.eclipse.mcp.internal.ServerController;
 
-/// The status bar item: whether the server runs, on which port, and the most recent client. A click
-/// opens the MCP Activity view.
+/// The status bar item: whether the server runs, on which port, and the most recent client. A click opens the MCP
+/// Activity view.
 @NullMarked
 public final class StatusItem extends WorkbenchWindowControlContribution {
 
@@ -29,8 +29,7 @@ public final class StatusItem extends WorkbenchWindowControlContribution {
     private final Consumer<ServerController.Status> statusListener   = _ -> refreshLater();
     private final Runnable                          activityListener = this::refreshLater;
 
-    /// Re-reads the recent clients once a minute while some are listed, so a client that went quiet
-    /// drops out.
+    /// Re-reads the recent clients once a minute while some are listed, so a client that went quiet drops out.
     private final Runnable tick = this::refresh;
 
     public StatusItem() {

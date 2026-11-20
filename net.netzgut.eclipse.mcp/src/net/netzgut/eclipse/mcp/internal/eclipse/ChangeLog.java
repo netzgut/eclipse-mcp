@@ -13,12 +13,11 @@ import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.protocol.CallTimings;
 
-/// Records every workspace change while it is open, derived files and markers included, for the
-/// call's timings.
+/// Records every workspace change while it is open, derived files and markers included, for the call's timings.
 ///
-/// Each entry names the phase it happened in, the path and the kind, such as `build /p/bin/A.class
-/// added`. A change can arrive on the thread of a build job, so the entries are collected here and
-/// handed to [CallTimings] on the call's thread by [#close].
+/// Each entry names the phase it happened in, the path and the kind, such as `build /p/bin/A.class added`. A change can
+/// arrive on the thread of a build job, so the entries are collected here and handed to [CallTimings] on the call's
+/// thread by [#close].
 @NullMarked
 final class ChangeLog implements IResourceChangeListener, AutoCloseable {
 
@@ -97,12 +96,15 @@ final class ChangeLog implements IResourceChangeListener, AutoCloseable {
                 if ((flags & (IResourceDelta.CONTENT | IResourceDelta.REPLACED)) != 0) {
                     yield "content";
                 }
+
                 if ((flags & IResourceDelta.MARKERS) != 0) {
                     yield "markers";
                 }
+
                 if (flags != 0) {
                     yield "flags 0x" + Integer.toHexString(flags);
                 }
+
                 yield null;
             }
             default -> "kind " + delta.getKind();

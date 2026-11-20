@@ -39,10 +39,10 @@ import net.netzgut.eclipse.mcp.internal.protocol.Reply;
 
 /// The Streamable HTTP transport: one POST endpoint, `/mcp`, on the JDK's HTTP server.
 ///
-/// Every request passes [RequestGuard] before its body is read, and [HeaderValidation] after. A
-/// `tools/call` gets an event stream with progress notifications and periodic keep-alive comments;
-/// [RequestGuard] makes sure every client accepts one. When a write fails or stalls, the request
-/// counts as cancelled. Every other request gets a single JSON response.
+/// Every request passes [RequestGuard] before its body is read, and [HeaderValidation] after. A `tools/call` gets an
+/// event stream with progress notifications and periodic keep-alive comments; [RequestGuard] makes sure every client
+/// accepts one. When a write fails or stalls, the request counts as cancelled. Every other request gets a single JSON
+/// response.
 ///
 /// A browser client whose `Origin` is allowed gets CORS answers, its preflight included.
 @NullMarked
@@ -113,8 +113,8 @@ public final class McpHttpTransport implements AutoCloseable {
         return this.httpServer.getAddress().getPort();
     }
 
-    /// Replaces the token and the allowed origins while the server keeps running. Requests already
-    /// past their checks finish under the old values.
+    /// Replaces the token and the allowed origins while the server keeps running. Requests already past their checks
+    /// finish under the old values.
     public void reconfigure(String token, Set<String> allowedOrigins) {
         this.config = this.config.with(token, allowedOrigins);
     }

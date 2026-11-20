@@ -24,11 +24,10 @@ import net.netzgut.eclipse.mcp.internal.eclipse.Jobs;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.tools.EditResult;
 
-/// Applies text edits to compilation units as one undoable change, saved, under the rules of the
-/// units' files.
+/// Applies text edits to compilation units as one undoable change, saved, under the rules of the units' files.
 ///
-/// The unsaved check, the contents before and the edits are all taken inside the job, under the
-/// rule. No typing or disk change can then come between computing the edits and applying them.
+/// The unsaved check, the contents before and the edits are all taken inside the job, under the rule. No typing or disk
+/// change can then come between computing the edits and applying them.
 @NullMarked
 final class UnitEdits {
 
@@ -49,8 +48,8 @@ final class UnitEdits {
         Planned<T> compute(IProgressMonitor monitor) throws ToolFailure, CoreException;
     }
 
-    /// Checks that no unit has unsaved changes, computes the edits and applies them, all in one
-    /// job. Empty edits are skipped. Absent when the job was stopped before it changed anything.
+    /// Checks that no unit has unsaved changes, computes the edits and applies them, all in one job. Empty edits are
+    /// skipped. Absent when the job was stopped before it changed anything.
     static <T> @Nullable Applied<T> apply(String name,
                                           List<ICompilationUnit> units,
                                           Plan<T> plan,

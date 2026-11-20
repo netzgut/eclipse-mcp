@@ -25,20 +25,20 @@ import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.ListResult;
 import net.netzgut.eclipse.mcp.internal.tools.Page;
 
-/// `get_problems`: compile errors, warnings and other problem markers, after refreshing
-/// and building.
+/// `get_problems`: compile errors, warnings and other problem markers, after refreshing and building.
 @NullMarked
 public final class GetProblemsTool extends BaseTool {
 
-    private static final String NAME = "get_problems";
+    private static final String NAME  = "get_problems";
     private static final String TITLE = "Get Problems";
 
     private static final String DESCRIPTION =
         "Lists compile errors, warnings and other problems Eclipse reports, after refreshing the files from "
-        + "disk and waiting for the build. Scope: a file, folder or project path, or the whole workspace "
-        + "without one. Errors come first. Each problem has a markerId for get_quick_fixes.";
+                                              + "disk and waiting for the build. Scope: a file, folder or project path, or the whole workspace "
+                                              + "without one. Errors come first. Each problem has a markerId for get_quick_fixes.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "path": {"type": "string",
                     "description": "File, folder or project; absolute client path or /project/... path. Omit for the whole workspace"},

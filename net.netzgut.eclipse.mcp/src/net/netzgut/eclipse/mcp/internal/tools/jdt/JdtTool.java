@@ -18,9 +18,8 @@ import net.netzgut.eclipse.mcp.internal.tools.Arguments;
 import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// A tool on the Java model. It runs on the calling thread with a monitor that stops when the
-/// client goes away or the call's time runs out: [Jobs#READ_TIMEOUT] for a read tool, unless it
-/// takes `timeoutSeconds`.
+/// A tool on the Java model. It runs on the calling thread with a monitor that stops when the client goes away or the
+/// call's time runs out: [Jobs#READ_TIMEOUT] for a read tool, unless it takes `timeoutSeconds`.
 ///
 /// A [CoreException] becomes a [ToolFailure] with its status message.
 @NullMarked

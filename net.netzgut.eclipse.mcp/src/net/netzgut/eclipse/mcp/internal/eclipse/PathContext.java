@@ -24,11 +24,11 @@ import net.netzgut.eclipse.mcp.internal.paths.PathMapper.View;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.settings.PathMapping;
 
-/// The paths of one tool call: resolves the client's paths to workspace resources and writes result
-/// paths in the client's form where possible.
+/// The paths of one tool call: resolves the client's paths to workspace resources and writes result paths in the
+/// client's form where possible.
 ///
-/// Every resolved input path adds its implied view, so results of the same call use the client's
-/// form. Create one per call; it is not thread-safe.
+/// Every resolved input path adds its implied view, so results of the same call use the client's form. Create one per
+/// call; it is not thread-safe.
 @NullMarked
 public final class PathContext {
 
@@ -64,8 +64,8 @@ public final class PathContext {
         return new PathContext(mapper, root);
     }
 
-    /// The workspace resource behind a client path. The file or folder must exist on disk. It may
-    /// not be known to the workspace yet; [Freshness] adds it.
+    /// The workspace resource behind a client path. The file or folder must exist on disk. It may not be known to the
+    /// workspace yet; [Freshness] adds it.
     ///
     /// @throws ToolFailure when the path cannot be mapped or lies outside every open project
     public IResource resource(String clientPath) throws ToolFailure {
@@ -139,8 +139,8 @@ public final class PathContext {
         return output.path();
     }
 
-    /// A host path outside every project, such as a library archive, in the client's form when a
-    /// mapping covers it. Otherwise it stays the host path, and [#note] says so.
+    /// A host path outside every project, such as a library archive, in the client's form when a mapping covers it.
+    /// Otherwise it stays the host path, and [#note] says so.
     public Output outputHost(String hostPath) {
         Output output = this.mapper.toOutput(hostPath, this.views);
         if (output.clientForm() == false) {
@@ -151,8 +151,7 @@ public final class PathContext {
         return output;
     }
 
-    /// The note a result needs when some of its paths are not in the client's form.
-    /// Absent otherwise.
+    /// The note a result needs when some of its paths are not in the client's form. Absent otherwise.
     public @Nullable String note() {
         if (this.workspacePathWritten && this.hostPathWritten) {
             return WORKSPACE_PATH_NOTE + " " + HOST_PATH_NOTE;
@@ -169,8 +168,8 @@ public final class PathContext {
         return null;
     }
 
-    /// The path as the file system spells it. On a case-insensitive file system, such as macOS's,
-    /// `a.java` finds `A.java`, but Eclipse knows the file only as `A.java`. Links are not followed.
+    /// The path as the file system spells it. On a case-insensitive file system, such as macOS's, `a.java` finds
+    /// `A.java`, but Eclipse knows the file only as `A.java`. Links are not followed.
     private static String onDiskCase(String hostPath) {
         try {
             return Path.of(hostPath).toRealPath(LinkOption.NOFOLLOW_LINKS).toString();
@@ -180,8 +179,7 @@ public final class PathContext {
         }
     }
 
-    /// Refuses a path that leaves its project through a symbolic link, such as `escape
-    /// -> /Users/me/.ssh`.
+    /// Refuses a path that leaves its project through a symbolic link, such as `escape -> /Users/me/.ssh`.
     private static void requireInsideProject(String clientPath,
                                              Path hostPath,
                                              @Nullable IProject project) throws ToolFailure {
@@ -194,7 +192,6 @@ public final class PathContext {
             return;
         }
 
-        Path projectFolder = Path.of(location.toOSString());
         Path existing = hostPath;
         while (existing != null && Files.exists(existing, LinkOption.NOFOLLOW_LINKS) == false) {
             existing = existing.getParent();
@@ -204,6 +201,7 @@ public final class PathContext {
             return;
         }
 
+        Path projectFolder = Path.of(location.toOSString());
         try {
             if (existing.toRealPath().startsWith(projectFolder.toRealPath())) {
                 return;
@@ -219,8 +217,7 @@ public final class PathContext {
                               + "are refused.");
     }
 
-    /// The first symbolic link on the way from the project folder to the path, as a
-    /// project-relative path.
+    /// The first symbolic link on the way from the project folder to the path, as a project-relative path.
     private static String firstLink(Path projectFolder, Path hostPath) {
         Path relative = projectFolder.relativize(hostPath);
         Path current = projectFolder;

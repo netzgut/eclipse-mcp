@@ -12,8 +12,7 @@ import net.netzgut.eclipse.mcp.internal.settings.Tier;
 
 /// Resources that exist only while their permission tier is enabled, checked on every request.
 ///
-/// With the tier off, both lists are empty and every read answers "not found", as for an
-/// unknown URI.
+/// With the tier off, both lists are empty and every read answers "not found", as for an unknown URI.
 @NullMarked
 public final class TierResources implements ResourceCatalog {
 

@@ -25,28 +25,29 @@ import net.netzgut.eclipse.mcp.internal.tools.Json;
 @NullMarked
 public final class GetServerInfoTool extends BaseTool {
 
-    private static final String NAME = "get_server_info";
+    private static final String NAME  = "get_server_info";
     private static final String TITLE = "Server Info";
 
     private static final String DESCRIPTION =
         "Shows the server version, the enabled permission tiers (read, edit, build, launch), the configured path "
-        + "mappings, the number of open projects and whether Eclipse builds automatically. Call it when a "
-        + "tool is missing or a path does not resolve.";
+                                              + "mappings, the number of open projects and whether Eclipse builds automatically. Call it when a "
+                                              + "tool is missing or a path does not resolve.";
 
     private static final String INPUT_SCHEMA = """
-        {"type": "object", "properties": {}, "additionalProperties": false}
-        """;
+                                               {"type": "object", "properties": {}, "additionalProperties": false}
+                                               """;
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
-        {"type": "object", "properties": {
-           "version": {"type": "string"}, "protocolVersion": {"type": "string"},
-           "workspace": {"type": "string"}, "tiers": {"type": "array", "items": {"type": "string"}},
-           "pathMappings": {"type": "array", "items": {"type": "string"}},
-           "openProjects": {"type": "integer"}, "autoBuild": {"type": "boolean"}},
-         "required": ["version", "protocolVersion", "workspace", "tiers", "pathMappings",
-                      "openProjects", "autoBuild"]}
-        """).getAsJsonObject();
+                               {"type": "object", "properties": {
+                                  "version": {"type": "string"}, "protocolVersion": {"type": "string"},
+                                  "workspace": {"type": "string"}, "tiers": {"type": "array", "items": {"type": "string"}},
+                                  "pathMappings": {"type": "array", "items": {"type": "string"}},
+                                  "openProjects": {"type": "integer"}, "autoBuild": {"type": "boolean"}},
+                                "required": ["version", "protocolVersion", "workspace", "tiers", "pathMappings",
+                                             "openProjects", "autoBuild"]}
+                               """)
+                  .getAsJsonObject();
 
     private final Environment environment;
 
@@ -88,16 +89,16 @@ public final class GetServerInfoTool extends BaseTool {
         }
 
         String text = """
-            Eclipse MCP server %s (MCP %s), workspace %s
-            Tiers: %s
-            Path mapping: %s
-            Open projects: %d. Build automatically: %s.""".formatted(this.environment.serverVersion(),
-                                                                     Protocol.VERSION,
-                                                                     settings.label(),
-                                                                     String.join(", ", tierNames),
-                                                                     mappingText,
-                                                                     openProjects,
-                                                                     autoBuild);
+                      Eclipse MCP server %s (MCP %s), workspace %s
+                      Tiers: %s
+                      Path mapping: %s
+                      Open projects: %d. Build automatically: %s.""".formatted(this.environment.serverVersion(),
+                                                                               Protocol.VERSION,
+                                                                               settings.label(),
+                                                                               String.join(", ", tierNames),
+                                                                               mappingText,
+                                                                               openProjects,
+                                                                               autoBuild);
 
         return ToolResult.of(text, info);
     }

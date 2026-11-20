@@ -13,9 +13,8 @@ import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
 
 /// Checks that the MCP request headers mirror the request body.
 ///
-/// `MCP-Protocol-Version` and `Mcp-Method` are required on every request. `Mcp-Name` is required for
-/// the methods that name a tool, resource or prompt. A value may be Base64-encoded
-/// as `=?base64?...?=`.
+/// `MCP-Protocol-Version` and `Mcp-Method` are required on every request. `Mcp-Name` is required for the methods that
+/// name a tool, resource or prompt. A value may be Base64-encoded as `=?base64?...?=`.
 @NullMarked
 public final class HeaderValidation {
 
@@ -67,8 +66,7 @@ public final class HeaderValidation {
 
     /// What does not match for a notification, or absent when the headers fit.
     ///
-    /// A notification has no `_meta` to compare with, so `MCP-Protocol-Version` must name a
-    /// supported version.
+    /// A notification has no `_meta` to compare with, so `MCP-Protocol-Version` must name a supported version.
     public static @Nullable String mismatch(String notificationMethod, //
                                             HeaderLookup headers) {
         String version = headers.get(PROTOCOL_VERSION);
@@ -84,8 +82,7 @@ public final class HeaderValidation {
         return null;
     }
 
-    /// The header value with a Base64 sentinel decoded. Absent when it contains invalid characters
-    /// or bad Base64.
+    /// The header value with a Base64 sentinel decoded. Absent when it contains invalid characters or bad Base64.
     static @Nullable String decode(String value) {
         if (isVisibleAscii(value) == false) {
             return null;

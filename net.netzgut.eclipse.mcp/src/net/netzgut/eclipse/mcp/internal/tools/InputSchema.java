@@ -20,10 +20,9 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// A tool's input schema, written as JSON Schema and checked against the arguments of each call.
 ///
-/// Supports a flat subset: an object with `properties`, `required` and `additionalProperties:
-/// false`. A property is a `string`, `integer`, `boolean` or an `array` of strings, with `enum`,
-/// `minimum` and `maximum`. [#parse] rejects any other keyword, so a schema cannot promise a check
-/// that does not run.
+/// Supports a flat subset: an object with `properties`, `required` and `additionalProperties: false`. A property is a
+/// `string`, `integer`, `boolean` or an `array` of strings, with `enum`, `minimum` and `maximum`. [#parse] rejects any
+/// other keyword, so a schema cannot promise a check that does not run.
 @NullMarked
 public final class InputSchema {
 
@@ -65,8 +64,7 @@ public final class InputSchema {
         this.required = required;
     }
 
-    /// Parses and checks a schema. Throws for anything outside the supported subset; that is a
-    /// programming error.
+    /// Parses and checks a schema. Throws for anything outside the supported subset; that is a programming error.
     public static InputSchema parse(String schemaJson) {
         JsonObject json = JsonParser.parseString(schemaJson).getAsJsonObject();
         checkKeywords(json, OBJECT_KEYWORDS, "schema");

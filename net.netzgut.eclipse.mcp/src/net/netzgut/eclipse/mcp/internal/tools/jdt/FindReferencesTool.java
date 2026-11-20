@@ -42,10 +42,8 @@ public final class FindReferencesTool extends JdtTool {
 
     /// One reference.
     ///
-    /// @param in the qualified name of the member that contains the reference, empty outside every
-    ///            member
-    /// @param potential the search could not prove it is this symbol, for example in code that does
-    ///            not compile
+    /// @param in the qualified name of the member that contains the reference, empty outside every member
+    /// @param potential the search could not prove it is this symbol, for example in code that does not compile
     record Reference(Location location, //
                      int line,
                      String in,
@@ -57,15 +55,16 @@ public final class FindReferencesTool extends JdtTool {
         }
     }
 
-    private static final String NAME = "find_references";
+    private static final String NAME  = "find_references";
     private static final String TITLE = "Find References";
 
     private static final String DESCRIPTION =
         "Finds every reference to a Java symbol in the workspace sources: calls of a method, uses of a type, "
-        + "reads and writes of a field or variable. Name the symbol by path, line and name, or by qualified "
-        + "name. Each reference has its file, line, the containing member and the line's text.";
+                                              + "reads and writes of a field or variable. Name the symbol by path, line and name, or by qualified "
+                                              + "name. Each reference has its file, line, the containing member and the line's text.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {%s,
            "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 1800, "description": "Stop after this long and return what was found; default 120"},
            "cursor": {"type": "string", "description": "From a previous call, to get the next page"}},
@@ -73,11 +72,12 @@ public final class FindReferencesTool extends JdtTool {
         """.formatted(SymbolAddress.SCHEMA_PROPERTIES);
 
     private static final JsonObject OUTPUT_SCHEMA =
-        ListResult.outputSchema("references", """
-        {"type": "object", "properties": {"path": {"type": "string"}, "line": {"type": "integer"},
-         "in": {"type": "string"}, "text": {"type": "string"}, "potential": {"type": "boolean"}},
-         "required": ["path", "line", "text"]}
-        """);
+        ListResult.outputSchema("references",
+                                """
+                                {"type": "object", "properties": {"path": {"type": "string"}, "line": {"type": "integer"},
+                                 "in": {"type": "string"}, "text": {"type": "string"}, "potential": {"type": "boolean"}},
+                                 "required": ["path", "line", "text"]}
+                                """);
 
     public FindReferencesTool(Environment environment) {
         super(environment, NAME, TITLE, DESCRIPTION, INPUT_SCHEMA, OUTPUT_SCHEMA);

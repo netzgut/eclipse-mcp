@@ -26,11 +26,9 @@ import net.netzgut.eclipse.mcp.internal.tools.Arguments;
 import net.netzgut.eclipse.mcp.internal.tools.ListResult;
 import net.netzgut.eclipse.mcp.internal.tools.SymbolAddress;
 
-/// One call of a JDT tool: its arguments, paths, progress monitor and source lines, and the notes
-/// its result gets.
+/// One call of a JDT tool: its arguments, paths, progress monitor and source lines, and the notes its result gets.
 ///
-/// [#list] and [#single] add the notes, the files with unsaved editor changes and the path note to
-/// the result.
+/// [#list] and [#single] add the notes, the files with unsaved editor changes and the path note to the result.
 @NullMarked
 final class JdtCall {
 
@@ -60,8 +58,7 @@ final class JdtCall {
     static final String PARTIAL =
         "The time ran out, so this list is incomplete. Pass a larger timeoutSeconds, " + "up to 1800.";
 
-    /// Runs a search that collects as it goes. When the time runs out, keeps what it found and
-    /// notes that.
+    /// Runs a search that collects as it goes. When the time runs out, keeps what it found and notes that.
     void collect(Jobs.Collecting search) throws CoreException {
         if (Jobs.runUntil(this.deadline, search)) {
             note(PARTIAL);
@@ -94,8 +91,7 @@ final class JdtCall {
         return this.lines;
     }
 
-    /// Refreshes every open project from disk and waits for the build, so the Java model matches
-    /// the files.
+    /// Refreshes every open project from disk and waits for the build, so the Java model matches the files.
     void refreshWorkspace() throws CoreException {
         this.notes.addAll(Freshness.ensureWorkspace(this.build, this.monitor));
     }

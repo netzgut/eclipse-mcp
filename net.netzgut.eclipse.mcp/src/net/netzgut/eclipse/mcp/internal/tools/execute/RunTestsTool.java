@@ -45,8 +45,8 @@ import net.netzgut.eclipse.mcp.internal.tools.Page;
 import net.netzgut.eclipse.mcp.internal.tools.SymbolAddress;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
-/// `run_tests`: runs JUnit tests of a class, a method, a package, a source folder or a project, and
-/// waits for the results.
+/// `run_tests`: runs JUnit tests of a class, a method, a package, a source folder or a project, and waits for the
+/// results.
 ///
 /// The run is an agent launch: `read_console` shows its output and `terminate` stops it.
 @NullMarked
@@ -55,20 +55,21 @@ public final class RunTestsTool extends BaseTool {
     /// Passed and skipped tests beyond this many are counted, not listed.
     static final int LISTED_OTHERS = 100;
 
-    private static final String NAME = "run_tests";
+    private static final String NAME  = "run_tests";
     private static final String TITLE = "Run Tests";
 
     private static final String DESCRIPTION =
         "Runs JUnit 5 or 6 tests in Eclipse and waits for the results: each test with passed, failed, "
-        + "error or skipped, its duration, and a trimmed failure trace. Name a test class or method with "
-        + "symbol (com.x.FooTest or com.x.FooTest#testBar), or a test file, package folder, source folder or "
-        + "project with path. A method with parameters takes them: com.x.FooTest#check(String). Failed tests "
-        + "and errors are listed in full, also failures of a class itself; passed and skipped tests beyond "
-        + LISTED_OTHERS
-        + " are counted only. Refused while the project has compile errors. The run also "
-        + "shows in the JUnit view.";
+                                              + "error or skipped, its duration, and a trimmed failure trace. Name a test class or method with "
+                                              + "symbol (com.x.FooTest or com.x.FooTest#testBar), or a test file, package folder, source folder or "
+                                              + "project with path. A method with parameters takes them: com.x.FooTest#check(String). Failed tests "
+                                              + "and errors are listed in full, also failures of a class itself; passed and skipped tests beyond "
+                                              + LISTED_OTHERS
+                                              + " are counted only. Refused while the project has compile errors. The run also "
+                                              + "shows in the JUnit view.";
 
-    private static final String INPUT_SCHEMA = """
+    private static final String INPUT_SCHEMA =
+        """
         {"type": "object", "properties": {
            "symbol": {"type": "string", "description": "Test class or method, such as com.x.FooTest or com.x.FooTest#testBar"},
            "path": {"type": "string", "description": "Test file, package folder, source folder or project; absolute client path or /project/... path"},
@@ -87,11 +88,13 @@ public final class RunTestsTool extends BaseTool {
     }
 
     private static JsonObject outputSchema() {
-        JsonObject schema = ListResult.outputSchema("tests", """
-            {"type": "object", "properties": {"className": {"type": "string"}, "name": {"type": "string"},
-             "outcome": {"type": "string", "enum": ["failed", "error", "skipped", "passed"]},
-             "seconds": {"type": "number"}, "trace": {"type": "string"}},
-             "required": ["className", "name", "outcome"]}""");
+        JsonObject schema =
+            ListResult.outputSchema("tests",
+                                    """
+                                    {"type": "object", "properties": {"className": {"type": "string"}, "name": {"type": "string"},
+                                     "outcome": {"type": "string", "enum": ["failed", "error", "skipped", "passed"]},
+                                     "seconds": {"type": "number"}, "trace": {"type": "string"}},
+                                     "required": ["className", "name", "outcome"]}""");
 
         JsonObject properties = schema.getAsJsonObject("properties");
         for (String count : List.of("passed", "failed", "errors", "skipped")) {

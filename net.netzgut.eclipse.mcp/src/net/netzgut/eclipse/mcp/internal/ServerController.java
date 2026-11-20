@@ -28,10 +28,10 @@ import net.netzgut.eclipse.mcp.internal.settings.TokenSource;
 
 /// Starts, stops and restarts the server of one workspace, and keeps its handout file in step.
 ///
-/// [#apply] is the only way in: it stops a running server and starts a new one when the settings say
-/// so. A started server writes the handout file. A failed start, disabling and the user's Stop
-/// delete it. Stopping on shutdown keeps it, because the token survives a restart. A handout file
-/// another workspace wrote under the same label is never written or deleted.
+/// [#apply] is the only way in: it stops a running server and starts a new one when the settings say so. A started
+/// server writes the handout file. A failed start, disabling and the user's Stop delete it. Stopping on shutdown keeps
+/// it, because the token survives a restart. A handout file another workspace wrote under the same label is never
+/// written or deleted.
 @NullMarked
 public final class ServerController {
 
@@ -50,8 +50,7 @@ public final class ServerController {
         }
     }
 
-    /// Why the server did not start, for the error log. It carries no stack trace: the message says
-    /// it all.
+    /// Why the server did not start, for the error log. It carries no stack trace: the message says it all.
     public static final class StartFailure extends Exception {
 
         private static final long serialVersionUID = 1L;
@@ -92,12 +91,11 @@ public final class ServerController {
 
     /// Makes the server match the settings and returns the new status.
     ///
-    /// A running server restarts only when enabled, bind address, port or label change. Token and
-    /// origins change in place, so calls in flight go on. Everything else is read on every request
-    /// anyway.
+    /// A running server restarts only when enabled, bind address, port or label change. Token and origins change in
+    /// place, so calls in flight go on. Everything else is read on every request anyway.
     ///
-    /// The handout file exists only while the server runs: every failed start deletes it. A failed
-    /// bind also replaces the token, because a client may have sent it to whatever holds the port.
+    /// The handout file exists only while the server runs: every failed start deletes it. A failed bind also replaces
+    /// the token, because a client may have sent it to whatever holds the port.
     public synchronized Status apply(Settings settings) {
         McpHttpTransport running = this.transport;
         Settings previous = this.applied;
@@ -187,8 +185,7 @@ public final class ServerController {
         return publish(new Status.Running(handout.get("url").getAsString(), started.port()));
     }
 
-    /// Replaces the token, then applies the settings, so a running server and the handout file use
-    /// the new one.
+    /// Replaces the token, then applies the settings, so a running server and the handout file use the new one.
     public synchronized Status regenerateToken(Settings settings) throws TokenSource.TokenException {
         this.tokens.regenerate();
         return apply(settings);
@@ -207,8 +204,7 @@ public final class ServerController {
         publish(new Status.Stopped());
     }
 
-    /// Stops the server at the user's request and deletes the handout file. The workspace
-    /// stays enabled.
+    /// Stops the server at the user's request and deletes the handout file. The workspace stays enabled.
     public synchronized Status stopServing() {
         stopTransport();
         deleteHandouts(null);
@@ -238,8 +234,7 @@ public final class ServerController {
         this.applied = null;
     }
 
-    /// Changes token and origins of the running server, and rewrites the handout file with
-    /// the token.
+    /// Changes token and origins of the running server, and rewrites the handout file with the token.
     private Status reconfigure(McpHttpTransport running, //
                                Settings settings,
                                String token) {
@@ -262,8 +257,8 @@ public final class ServerController {
                && previous.label().equals(next.label());
     }
 
-    /// Whether an address belongs to a network interface of this machine. Wildcard and loopback
-    /// always do. When the interfaces cannot be read, the bind attempt decides.
+    /// Whether an address belongs to a network interface of this machine. Wildcard and loopback always do. When the
+    /// interfaces cannot be read, the bind attempt decides.
     private static boolean isOnThisMachine(InetAddress address) {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress()) {
             return true;
@@ -293,8 +288,8 @@ public final class ServerController {
         }
     }
 
-    /// Deletes the file written last and the file of `label`, which may stem from an earlier
-    /// session. A file another workspace wrote is left alone.
+    /// Deletes the file written last and the file of `label`, which may stem from an earlier session. A file another
+    /// workspace wrote is left alone.
     private void deleteHandouts(@Nullable String label) {
         Path previous = this.handoutFile;
         this.handoutFile = null;
@@ -321,8 +316,7 @@ public final class ServerController {
         }
     }
 
-    /// Whether the server runs on an operating system: macOS and Linux. Path mapping assumes
-    /// `/` paths.
+    /// Whether the server runs on an operating system: macOS and Linux. Path mapping assumes `/` paths.
     static boolean isSupported(String osName) {
         return osName.toLowerCase(Locale.ROOT).startsWith("windows") == false;
     }
