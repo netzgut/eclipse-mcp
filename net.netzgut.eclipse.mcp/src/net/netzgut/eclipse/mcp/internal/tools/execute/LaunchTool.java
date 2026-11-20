@@ -28,6 +28,7 @@ import net.netzgut.eclipse.mcp.internal.eclipse.LaunchGroups;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
 import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.RunOptions;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
@@ -155,15 +156,32 @@ public final class LaunchTool extends BaseTool {
                              CallContext context,
                              Jobs.Deadline deadline) throws ToolFailure {
         Set<ILaunch> before = Set.of(DebugPlugin.getDefault().getLaunchManager().getLaunches());
-        Jobs.Outcome<ILaunch> outcome = Jobs.run("Launch " + name,
-                                                 null,
-                                                 context,
-                                                 deadline,
-                                                 monitor -> configuration.launch(mode, monitor, false),
-                                                 late -> {
-                                                     this.environment.launches().markAgent(late);
-                                                     markGroupMembers(late, members, before);
-                                                 });
+        List<Runnable> announcements = new ArrayList<>();
+        for (String member : members) {
+            announcements.add(this.environment.launches().expectAgent(member, RunOptions.DEFAULT));
+        }
+
+        Jobs.Outcome<ILaunch> outcome;
+        try {
+            outcome = Jobs.run("Launch " + name,
+                               null,
+                               context,
+                               deadline,
+                               monitor -> configuration.launch(mode, monitor, false),
+                               late -> {
+                                   this.environment.launches().markAgent(late);
+                                   markGroupMembers(late, members, before);
+                               });
+        }
+        catch (ToolFailure | RuntimeException e) {
+            announcements.forEach(Runnable::run);
+            throw e;
+        }
+
+        if (outcome instanceof Jobs.Outcome.StillRunning<ILaunch> == false) {
+            // Whatever did not start by now never will; a user launch must not take its place
+            announcements.forEach(Runnable::run);
+        }
 
         ILaunch launch = Jobs.value(outcome);
         if (launch != null) {

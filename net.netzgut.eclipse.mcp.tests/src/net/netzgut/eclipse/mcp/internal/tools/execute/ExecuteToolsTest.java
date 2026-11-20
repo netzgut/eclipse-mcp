@@ -827,7 +827,8 @@ class ExecuteToolsTest {
                                        allowlist,
                                        List.of(),
                                        List.of(),
-                                       mayStopUserLaunches));
+                                       mayStopUserLaunches,
+                                       false));
     }
 
     private ILaunchConfiguration configuration(String name, String project, String mainType) throws CoreException {

@@ -48,6 +48,21 @@ final class Notifications {
                                                    .open());
     }
 
+    /// Offers to switch on the debug tier, which is off in a workspace that stored its tiers before the tier existed.
+    static void offerDebugTier(Runnable enable) {
+        String message = "The MCP server has a new permission tier, Debug. "
+                         + "It lets the agent set breakpoints, read and control debug launches, and evaluate "
+                         + "expressions. It is off in this workspace until you switch it on.";
+        asyncOnDisplay(display -> NotificationPopup.forDisplay(display) //
+                                                   .title(TITLE, true) //
+                                                   .content(parent -> body(parent,
+                                                                           message,
+                                                                           "Switch on the debug tier",
+                                                                           enable)) //
+                                                   .delay(30_000) //
+                                                   .open());
+    }
+
     /// Opens Preferences > MCP Server.
     static void openPreferences() {
         asyncOnDisplay(display -> PreferencesUtil.createPreferenceDialogOn(display.getActiveShell(),

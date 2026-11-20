@@ -11,9 +11,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Set;
 
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.ILaunch;
+import org.eclipse.debug.core.ILaunchConfiguration;
+import org.eclipse.debug.core.ILaunchConfigurationType;
 import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.debug.core.Launch;
 import org.jspecify.annotations.NullMarked;
@@ -21,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.RunOptions;
 
 /// Uses bare launches without a configuration, added to the real launch manager.
 @NullMarked
@@ -194,6 +200,113 @@ class LaunchRegistryTest {
             entry.console().append(output);
             LaunchRegistryTest.this.manager.removeLaunch(launch);
             return entry.id();
+        }
+    }
+
+    @Nested
+    class AnnouncedLaunches {
+
+        private static final String JAVA_APPLICATION = "org.eclipse.jdt.launching.localJavaApplication";
+
+        private final MovableClock   clock    = new MovableClock();
+        private final LaunchRegistry announced = LaunchRegistry.start(LaunchRegistryTest.this.manager, this.clock);
+
+        @AfterEach
+        void stopAnnounced() {
+            this.announced.stop();
+        }
+
+        @Test
+        void shouldMakeAnAnnouncedLaunchTheAgentsWithItsOptions() throws CoreException {
+            // ARRANGE
+            RunOptions options = new RunOptions(Set.of("B1"), true);
+            this.announced.expectAgent("App", options);
+
+            // ACT
+            LaunchRegistry.Entry entry = add("App");
+
+            // ASSERT
+            assertEquals(LaunchRegistry.Origin.AGENT, entry.origin());
+            assertEquals(options, entry.options());
+        }
+
+        @Test
+        void shouldLeaveAnotherConfigurationTheUsers() throws CoreException {
+            // ARRANGE
+            this.announced.expectAgent("App", RunOptions.DEFAULT);
+
+            // ACT
+            LaunchRegistry.Entry entry = add("Other");
+
+            // ASSERT
+            assertEquals(LaunchRegistry.Origin.USER, entry.origin());
+        }
+
+        @Test
+        void shouldLeaveALaunchTheUsersAfterTheAnnouncementWasWithdrawn() throws CoreException {
+            // ARRANGE
+            Runnable withdraw = this.announced.expectAgent("App", RunOptions.DEFAULT);
+            withdraw.run();
+
+            // ACT
+            LaunchRegistry.Entry entry = add("App");
+
+            // ASSERT
+            assertEquals(LaunchRegistry.Origin.USER, entry.origin());
+        }
+
+        @Test
+        void shouldUseAnAnnouncementOnce() throws CoreException {
+            // ARRANGE
+            this.announced.expectAgent("App", RunOptions.DEFAULT);
+            add("App");
+
+            // ACT
+            LaunchRegistry.Entry second = add("App");
+
+            // ASSERT
+            assertEquals(LaunchRegistry.Origin.USER, second.origin());
+        }
+
+        @Test
+        void shouldIgnoreAnExpiredAnnouncement() throws CoreException {
+            // ARRANGE
+            this.announced.expectAgent("App", RunOptions.DEFAULT);
+            this.clock.advance(LaunchRegistry.EXPECT_FOR.plusSeconds(1));
+
+            // ACT
+            LaunchRegistry.Entry entry = add("App");
+
+            // ASSERT
+            assertEquals(LaunchRegistry.Origin.USER, entry.origin());
+        }
+
+        @Test
+        void shouldKeepTheOptionsWhenMarkedAfterwards() throws CoreException {
+            // ARRANGE
+            RunOptions options = new RunOptions(Set.of(), false);
+            this.announced.expectAgent("App", options);
+            LaunchRegistry.Entry entry = add("App");
+
+            // ACT
+            LaunchRegistry.Entry marked = this.announced.markAgent(entry.launch());
+
+            // ASSERT
+            assertEquals(options, marked.options());
+        }
+
+        /// Adds a launch of an unsaved configuration with that name and returns its entry.
+        private LaunchRegistry.Entry add(String configurationName) throws CoreException {
+            ILaunchConfigurationType type = LaunchRegistryTest.this.manager.getLaunchConfigurationType(JAVA_APPLICATION);
+            ILaunchConfiguration configuration = type.newInstance(null, configurationName);
+            ILaunch launch = new Launch(configuration, ILaunchManager.RUN_MODE, null);
+            LaunchRegistryTest.this.manager.addLaunch(launch);
+
+            return this.announced.entries() //
+                                 .stream() //
+                                 .filter(entry -> entry.launch() == launch) //
+                                 .findFirst() //
+                                 .orElseThrow();
         }
     }
 

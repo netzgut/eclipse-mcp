@@ -36,6 +36,7 @@ class SettingsTest {
                                       List.of("*"),
                                       List.of(),
                                       List.of(),
+                                      false,
                                       false),
                          settings);
         }
@@ -64,6 +65,7 @@ class SettingsTest {
                                              List.of("App*", "Tests"),
                                              List.of("http://localhost:6274"),
                                              List.of(new PathMapping("/workspace", "/Users/me/ws")),
+                                             true,
                                              true);
             Map<String, String> stored = settings.toPreferences();
 
@@ -117,6 +119,18 @@ class SettingsTest {
         }
 
         @Test
+        void shouldLeaveTheDebugTierOffInAListStoredBeforeIt() {
+            // ARRANGE
+            Map<String, String> stored = Map.of(Settings.KEY_TIERS, "BUILD,EDIT,LAUNCH,READ");
+
+            // ACT
+            Settings settings = Settings.read(stored::get, "ws");
+
+            // ASSERT
+            assertEquals(Set.of(Tier.READ, Tier.EDIT, Tier.BUILD, Tier.LAUNCH), settings.tiers());
+        }
+
+        @Test
         void shouldReadAnEmptyTierListAsAllTiersOff() {
             // ARRANGE
             Map<String, String> stored = Map.of(Settings.KEY_TIERS, "");
@@ -157,6 +171,61 @@ class SettingsTest {
     }
 
     @Nested
+    class NewTiers {
+
+        @Test
+        void shouldBeNoneWithoutAStoredTierList() {
+            // ACT
+            Set<Tier> added = Settings.newTiers(key -> null);
+
+            // ASSERT
+            assertEquals(Set.of(), added);
+        }
+
+        @Test
+        void shouldBeTheDebugTierForAListStoredBeforeIt() {
+            // ARRANGE
+            Map<String, String> stored = Map.of(Settings.KEY_TIERS, "READ,EDIT");
+
+            // ACT
+            Set<Tier> added = Settings.newTiers(stored::get);
+
+            // ASSERT
+            assertEquals(Set.of(Tier.DEBUG), added);
+        }
+
+        @Test
+        void shouldBeNoneAfterTheSettingsWereSaved() {
+            // ARRANGE
+            Settings settings = Settings.defaults("ws").withEnabled(true);
+            Map<String, String> stored = new HashMap<>(settings.toPreferences());
+            stored.put(Settings.KEY_TIERS, "READ");
+
+            // ACT
+            Set<Tier> added = Settings.newTiers(stored::get);
+
+            // ASSERT
+            assertEquals(Set.of(), added);
+        }
+    }
+
+    @Nested
+    class WithTiers {
+
+        @Test
+        void shouldAddToTheEnabledTiers() {
+            // ARRANGE
+            Settings settings = Settings.read(Map.of(Settings.KEY_TIERS, "READ")::get, "ws");
+
+            // ACT
+            Settings changed = settings.withTiers(Set.of(Tier.DEBUG));
+
+            // ASSERT
+            assertEquals(Set.of(Tier.READ, Tier.DEBUG), changed.tiers());
+        }
+    }
+
+    @Nested
     class Problems {
 
         @Test
@@ -179,7 +248,7 @@ class SettingsTest {
         void shouldReport(String name, String bindAddress, int port, String label) {
             // ARRANGE
             Settings settings =
-                new Settings(true, label, bindAddress, port, Set.of(), List.of(), List.of(), List.of(), false);
+                new Settings(true, label, bindAddress, port, Set.of(), List.of(), List.of(), List.of(), false, false);
 
             // ACT
             List<String> problems = settings.problems();
@@ -204,7 +273,7 @@ class SettingsTest {
         void shouldCheckAnOrigin(String origin, boolean valid) {
             // ARRANGE
             Settings settings =
-                new Settings(true, "ws", "127.0.0.1", 5189, Set.of(), List.of(), List.of(origin), List.of(), false);
+                new Settings(true, "ws", "127.0.0.1", 5189, Set.of(), List.of(), List.of(origin), List.of(), false, false);
 
             // ACT
             List<String> problems = settings.problems();

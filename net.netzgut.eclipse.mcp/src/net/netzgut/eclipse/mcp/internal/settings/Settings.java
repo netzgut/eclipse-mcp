@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 /// @param allowedOrigins `Origin` values accepted besides requests without one
 /// @param pathMappings client to host prefixes that win over inferred ones
 /// @param agentMayStopUserLaunches whether the agent may terminate launches the user started
+/// @param agentMayDebugUserLaunches whether the agent may debug launches the user started
 @NullMarked
 public record Settings(boolean enabled,
                        String label,
@@ -38,7 +39,8 @@ public record Settings(boolean enabled,
                        List<String> launchAllowlist,
                        List<String> allowedOrigins,
                        List<PathMapping> pathMappings,
-                       boolean agentMayStopUserLaunches) {
+                       boolean agentMayStopUserLaunches,
+                       boolean agentMayDebugUserLaunches) {
 
     public static final String DEFAULT_BIND_ADDRESS = "127.0.0.1";
     public static final int DEFAULT_PORT = 5189;
@@ -53,6 +55,11 @@ public record Settings(boolean enabled,
     static final String KEY_ALLOWED_ORIGINS = "allowedOrigins";
     static final String KEY_PATH_MAPPINGS = "pathMappings";
     static final String KEY_AGENT_MAY_STOP_USER_LAUNCHES = "agentMayStopUserLaunches";
+    static final String KEY_AGENT_MAY_DEBUG_USER_LAUNCHES = "agentMayDebugUserLaunches";
+
+    /// The tiers that existed when the tier list was stored. A tier added later stays off in a workspace with a stored
+    /// list, until the user switches it on.
+    static final String KEY_KNOWN_TIERS = "knownTiers";
 
     private static final int MAX_PORT = 65535;
     private static final String LINE_SEPARATOR = "\n";
@@ -60,6 +67,9 @@ public record Settings(boolean enabled,
 
     /// The tier that [Tier#BUILD] and [Tier#LAUNCH] replaced. A stored value keeps both on.
     private static final String FORMER_EXECUTE_TIER = "EXECUTE";
+
+    /// The tiers known to a stored list without [#KEY_KNOWN_TIERS].
+    private static final Set<Tier> TIERS_BEFORE_DEBUG = EnumSet.of(Tier.READ, Tier.EDIT, Tier.BUILD, Tier.LAUNCH);
 
     /// `scheme://host[:port]`, as a browser sends it: an IPv6 host in brackets, no path, no user.
     private static final Pattern ORIGIN =
@@ -82,6 +92,7 @@ public record Settings(boolean enabled,
                             DEFAULT_LAUNCH_ALLOWLIST,
                             List.of(),
                             List.of(),
+                            false,
                             false);
     }
 
@@ -105,7 +116,31 @@ public record Settings(boolean enabled,
                             lines(preferences.apply(KEY_LAUNCH_ALLOWLIST), defaults.launchAllowlist()),
                             lines(preferences.apply(KEY_ALLOWED_ORIGINS), List.of()),
                             mappings(preferences.apply(KEY_PATH_MAPPINGS)),
-                            Boolean.parseBoolean(preferences.apply(KEY_AGENT_MAY_STOP_USER_LAUNCHES)));
+                            Boolean.parseBoolean(preferences.apply(KEY_AGENT_MAY_STOP_USER_LAUNCHES)),
+                            Boolean.parseBoolean(preferences.apply(KEY_AGENT_MAY_DEBUG_USER_LAUNCHES)));
+    }
+
+    /// The tiers added since the tier list was stored. They are off, because the stored list does not name them. Empty
+    /// when no list is stored, because every tier is on then.
+    ///
+    /// @param preferences returns the stored value of a key, absent when none is stored
+    public static Set<Tier> newTiers(Function<String, @Nullable String> preferences) {
+        if (preferences.apply(KEY_TIERS) == null) {
+            return Set.of();
+        }
+
+        Set<Tier> knownTiers = tiers(preferences.apply(KEY_KNOWN_TIERS), TIERS_BEFORE_DEBUG);
+
+        Set<Tier> added = EnumSet.allOf(Tier.class);
+        added.removeAll(knownTiers);
+        return Set.copyOf(added);
+    }
+
+    /// The value of [#KEY_KNOWN_TIERS] for this version: every tier.
+    static String allTierNames() {
+        return Arrays.stream(Tier.values()) //
+                     .map(Tier::name) //
+                     .collect(Collectors.joining(TIER_SEPARATOR));
     }
 
     /// The preference values that [#read] turns back into these settings.
@@ -119,16 +154,18 @@ public record Settings(boolean enabled,
                                            .map(PathMapping::format) //
                                            .collect(Collectors.joining(LINE_SEPARATOR));
 
-        Map<String, String> values = LinkedHashMap.newLinkedHashMap(9);
+        Map<String, String> values = LinkedHashMap.newLinkedHashMap(11);
         values.put(KEY_ENABLED, Boolean.toString(this.enabled));
         values.put(KEY_LABEL, this.label);
         values.put(KEY_BIND_ADDRESS, this.bindAddress);
         values.put(KEY_PORT, Integer.toString(this.port));
         values.put(KEY_TIERS, tierNames);
+        values.put(KEY_KNOWN_TIERS, allTierNames());
         values.put(KEY_LAUNCH_ALLOWLIST, String.join(LINE_SEPARATOR, this.launchAllowlist));
         values.put(KEY_ALLOWED_ORIGINS, String.join(LINE_SEPARATOR, this.allowedOrigins));
         values.put(KEY_PATH_MAPPINGS, mappings);
         values.put(KEY_AGENT_MAY_STOP_USER_LAUNCHES, Boolean.toString(this.agentMayStopUserLaunches));
+        values.put(KEY_AGENT_MAY_DEBUG_USER_LAUNCHES, Boolean.toString(this.agentMayDebugUserLaunches));
         return values;
     }
 
@@ -195,7 +232,25 @@ public record Settings(boolean enabled,
                             this.launchAllowlist,
                             this.allowedOrigins,
                             this.pathMappings,
-                            this.agentMayStopUserLaunches);
+                            this.agentMayStopUserLaunches,
+                            this.agentMayDebugUserLaunches);
+    }
+
+    /// A copy with `tiers` added to the enabled tiers.
+    public Settings withTiers(Set<Tier> added) {
+        Set<Tier> enabled = EnumSet.noneOf(Tier.class);
+        enabled.addAll(this.tiers);
+        enabled.addAll(added);
+        return new Settings(this.enabled,
+                            this.label,
+                            this.bindAddress,
+                            this.port,
+                            enabled,
+                            this.launchAllowlist,
+                            this.allowedOrigins,
+                            this.pathMappings,
+                            this.agentMayStopUserLaunches,
+                            this.agentMayDebugUserLaunches);
     }
 
     private static boolean isIpLiteral(String address) {

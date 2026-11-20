@@ -28,16 +28,16 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 public final class Jobs {
 
     /// The timeout of a call that sets none.
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(300);
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(300L);
 
     /// The time a read tool has when it takes no `timeoutSeconds`.
-    public static final Duration READ_TIMEOUT = Duration.ofSeconds(120);
+    public static final Duration READ_TIMEOUT = Duration.ofSeconds(120L);
 
     /// The longest timeout a call may set.
-    public static final Duration MAX_TIMEOUT = Duration.ofSeconds(1800);
+    public static final Duration MAX_TIMEOUT = Duration.ofSeconds(1800L);
 
-    private static final long     POLL_MILLIS = 100;
-    private static final Duration STOP_GRACE  = Duration.ofSeconds(5);
+    private static final long     POLL_MILLIS = 100L;
+    private static final Duration STOP_GRACE  = Duration.ofSeconds(5L);
     private static final String   PLUGIN_ID   = "net.netzgut.eclipse.mcp";
 
     /// The work of a job. It should check `monitor.isCanceled()` between steps.
@@ -86,7 +86,7 @@ public final class Jobs {
 
         /// Whether the time ran out.
         public boolean passed() {
-            return System.nanoTime() - this.endNanos > 0;
+            return System.nanoTime() - this.endNanos > 0L;
         }
     }
 
@@ -249,7 +249,13 @@ public final class Jobs {
             }
 
             if (cancelledByClient || timedOut) {
-                job.cancel();
+                if (job.cancel()) {
+                    // The job had not started, so it never runs
+                    synchronized (lock) {
+                        ended.set(true);
+                    }
+                }
+
                 job.join(grace.toMillis(), null);
             }
         }

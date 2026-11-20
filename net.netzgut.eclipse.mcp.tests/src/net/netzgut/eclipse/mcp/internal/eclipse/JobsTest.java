@@ -214,6 +214,42 @@ class JobsTest {
             // ASSERT
             assertEquals(new Jobs.Outcome.Completed<>(true), second);
         }
+
+        @Test
+        void shouldReportAJobCancelledBeforeItStartedAsCancelled() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            ISchedulingRule rule = new SameRule();
+            AtomicBoolean firstRunning = new AtomicBoolean();
+            Thread first = Thread.ofVirtual().start(() -> {
+                try {
+                    Jobs.run("first", rule, JobsTest.this.context, Jobs.Deadline.after(Duration.ofSeconds(5)), _ -> {
+                        firstRunning.set(true);
+                        sleep(1000);
+                        return "first";
+                    });
+                }
+                catch (ToolFailure e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            while (firstRunning.get() == false) {
+                Thread.sleep(10);
+            }
+            AtomicBoolean secondRan = new AtomicBoolean();
+            CallContext gone = CallContext.of(new RequestMeta("2026-07-28", new JsonObject(), null, null), _ -> {
+            }, () -> true);
+
+            // ACT
+            Jobs.Outcome<String> second = Jobs.run("second", rule, gone, Jobs.Deadline.after(Duration.ofSeconds(5)), _ -> {
+                secondRan.set(true);
+                return "second";
+            });
+            first.join();
+
+            // ASSERT
+            assertEquals(new Jobs.Outcome.Cancelled<String>(null), second);
+            assertFalse(secondRan.get(), "The cancelled job ran");
+        }
     }
 
     @Nested

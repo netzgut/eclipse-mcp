@@ -29,7 +29,7 @@ public final class GetServerInfoTool extends BaseTool {
     private static final String TITLE = "Server Info";
 
     private static final String DESCRIPTION =
-        "Shows the server version, the enabled permission tiers (read, edit, build, launch), the configured path "
+        "Shows the server version, the enabled permission tiers (read, edit, build, launch, debug), the configured path "
                                               + "mappings, the number of open projects and whether Eclipse builds automatically. Call it when a "
                                               + "tool is missing or a path does not resolve.";
 

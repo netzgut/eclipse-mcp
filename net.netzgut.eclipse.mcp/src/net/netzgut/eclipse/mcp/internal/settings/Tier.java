@@ -16,5 +16,9 @@ public enum Tier {
     BUILD,
 
     /// Starts and stops launch configurations on the allowlist.
-    LAUNCH
+    LAUNCH,
+
+    /// Sets breakpoints, reads and controls debug launches, and evaluates expressions. An evaluation runs code in the
+    /// debugged program.
+    DEBUG
 }

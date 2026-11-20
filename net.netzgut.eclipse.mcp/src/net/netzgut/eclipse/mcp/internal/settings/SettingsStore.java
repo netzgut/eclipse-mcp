@@ -1,5 +1,7 @@
 package net.netzgut.eclipse.mcp.internal.settings;
 
+import java.util.Set;
+
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.jspecify.annotations.NullMarked;
 import org.osgi.service.prefs.BackingStoreException;
@@ -42,6 +44,18 @@ public final class SettingsStore {
 
     public void markOfferShown() throws BackingStoreException {
         this.node.putBoolean(KEY_OFFER_SHOWN, true);
+        this.node.flush();
+    }
+
+    /// The tiers added since this workspace stored its tier list. They are off until the user switches them on.
+    public Set<Tier> newTiers() {
+        return Settings.newTiers(key -> this.node.get(key, null));
+    }
+
+    /// Records that the user was told about every tier of this version. [#newTiers] is empty afterwards, and no tier is
+    /// switched on by it.
+    public void markTiersKnown() throws BackingStoreException {
+        this.node.put(Settings.KEY_KNOWN_TIERS, Settings.allTierNames());
         this.node.flush();
     }
 }

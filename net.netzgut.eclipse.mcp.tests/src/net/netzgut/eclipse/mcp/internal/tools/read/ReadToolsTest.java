@@ -107,6 +107,7 @@ class ReadToolsTest {
                                                          List.of("*"),
                                                          List.of(),
                                                          List.of(),
+                                                         false,
                                                          false));
 
             // ACT
@@ -353,6 +354,7 @@ class ReadToolsTest {
                                                          List.of("Test*"),
                                                          List.of(),
                                                          List.of(),
+                                                         false,
                                                          false));
 
             // ACT

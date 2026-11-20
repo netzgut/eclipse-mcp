@@ -64,6 +64,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
     private @Nullable Label  handoutPath;
     private @Nullable Text   launchAllowlist;
     private @Nullable Button agentMayStopUserLaunches;
+    private @Nullable Button agentMayDebugUserLaunches;
     private @Nullable Text   allowedOrigins;
     private @Nullable Text   pathMappings;
 
@@ -227,6 +228,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         createTierButton(group, Tier.EDIT, "Edit: refactorings, formatting, quick fixes, opening editors");
         createTierButton(group, Tier.BUILD, "Build and test: builds, Gradle and tests. Runs any code the agent wrote");
         createTierButton(group, Tier.LAUNCH, "Launch: starts and stops the configurations below");
+        createTierButton(group, Tier.DEBUG, "Debug: breakpoints, stack, variables, stepping. Evaluation runs code");
 
         new Label(group, SWT.NONE).setText("Launch configurations the agent may start (glob patterns, one per line):");
         this.launchAllowlist = multiLineText(group);
@@ -234,6 +236,10 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         Button mayStop = new Button(group, SWT.CHECK);
         mayStop.setText("The agent may stop launches I started");
         this.agentMayStopUserLaunches = mayStop;
+
+        Button mayDebug = new Button(group, SWT.CHECK);
+        mayDebug.setText("The agent may debug launches I started");
+        this.agentMayDebugUserLaunches = mayDebug;
     }
 
     private void createAdvancedGroup(Composite page) {
@@ -262,6 +268,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
 
         require(this.launchAllowlist).setText(String.join("\n", settings.launchAllowlist()));
         require(this.agentMayStopUserLaunches).setSelection(settings.agentMayStopUserLaunches());
+        require(this.agentMayDebugUserLaunches).setSelection(settings.agentMayDebugUserLaunches());
         require(this.allowedOrigins).setText(String.join("\n", settings.allowedOrigins()));
 
         String mappings = settings.pathMappings() //
@@ -304,7 +311,8 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
                             lines(require(this.launchAllowlist)),
                             lines(require(this.allowedOrigins)),
                             mappings,
-                            require(this.agentMayStopUserLaunches).getSelection());
+                            require(this.agentMayStopUserLaunches).getSelection(),
+                            require(this.agentMayDebugUserLaunches).getSelection());
     }
 
     private static List<String> lines(Text text) {

@@ -32,11 +32,15 @@ import org.eclipse.debug.core.model.IThread;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.RunOptions;
+
 /// Gives every launch a stable id such as `L3`, records whether the agent or the user started it, and keeps its console
 /// output.
 ///
-/// A launch the registry sees appear counts as the user's. The launch tool marks its own with [#markAgent] right after
-/// starting it. Ids are not reused while Eclipse runs.
+/// A launch the registry sees appear counts as the user's, unless the agent announced it with [#expectAgent] before
+/// starting it. The announcement makes the launch the agent's before its debug target installs a breakpoint.
+/// [#markAgent] marks a launch after it started, for one that arrived unannounced. Ids are not reused while Eclipse
+/// runs.
 ///
 /// Eclipse removes a terminated launch when the next one starts, by default. The registry keeps the last
 /// [#KEPT_REMOVED] removed agent launches for [#KEEP_REMOVED_FOR], so the agent can still read why a launch ended after
@@ -55,9 +59,16 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
 
     /// A launch with its id and origin.
     ///
+    /// @param options the breakpoints that apply, for an agent launch
     /// @param removed Eclipse no longer lists the launch; the registry keeps an agent launch for a while after that, so
     ///            its console output stays readable
-    public record Entry(String id, int number, ILaunch launch, Origin origin, ConsoleBuffer console, boolean removed) {
+    public record Entry(String id,
+                        int number,
+                        ILaunch launch,
+                        Origin origin,
+                        RunOptions options,
+                        ConsoleBuffer console,
+                        boolean removed) {
 
         /// The name of the launch configuration, absent for a launch without one.
         public @Nullable String configurationName() {
@@ -138,6 +149,15 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
                              String location) {
     }
 
+    /// How long an announced launch is waited for.
+    static final Duration EXPECT_FOR = Duration.ofSeconds(30);
+
+    /// A launch the agent announced and Eclipse has not added yet.
+    private record Expected(String configurationName, //
+                            RunOptions options,
+                            Instant at) {
+    }
+
     /// How many removed agent launches are kept.
     static final int KEPT_REMOVED = 10;
 
@@ -155,6 +175,9 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
     private final Deque<Removed>      removed = new ArrayDeque<>();
     private final AtomicInteger       counter = new AtomicInteger();
     private final Set<IProcess>       hooked  = ConcurrentHashMap.newKeySet();
+
+    /// Guarded by itself. It takes no other lock, so it is safe inside the map's compute.
+    private final List<Expected> expected = new ArrayList<>();
 
     private LaunchRegistry(ILaunchManager manager, //
                            Clock clock) {
@@ -185,6 +208,49 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
     public void stop() {
         this.manager.removeLaunchListener(this);
         DebugPlugin.getDefault().removeDebugEventListener(this);
+    }
+
+    /// Announces that the agent is about to start a configuration. The first launch of it that Eclipse adds within
+    /// [#EXPECT_FOR] is the agent's from the start, with these options.
+    ///
+    /// Eclipse adds a launch before it creates the launch's debug target, so the origin is known when the first
+    /// breakpoint is installed. An announcement nothing consumes expires.
+    ///
+    /// @return withdraws this announcement while no launch has consumed it, for a start that failed or was cancelled;
+    ///         afterwards it does nothing
+    public Runnable expectAgent(String configurationName, //
+                                RunOptions options) {
+        Expected announcement = new Expected(configurationName, options, this.clock.instant());
+        synchronized (this.expected) {
+            this.expected.add(announcement);
+        }
+
+        return () -> {
+            synchronized (this.expected) {
+                this.expected.removeIf(announced -> announced == announcement);
+            }
+        };
+    }
+
+    /// Consumes the oldest live announcement of a configuration. Drops expired ones first.
+    private @Nullable Expected claim(@Nullable String configurationName) {
+        if (configurationName == null) {
+            return null;
+        }
+
+        synchronized (this.expected) {
+            Instant oldest = this.clock.instant().minus(EXPECT_FOR);
+            this.expected.removeIf(announced -> announced.at().isBefore(oldest));
+
+            for (Expected announced : this.expected) {
+                if (announced.configurationName().equals(configurationName)) {
+                    this.expected.remove(announced);
+                    return announced;
+                }
+            }
+        }
+
+        return null;
     }
 
     /// Marks a launch as started by the agent, and registers it if it is new.
@@ -234,6 +300,7 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
                          entry.number(),
                          entry.launch(),
                          origin,
+                         entry.options(),
                          entry.console(),
                          removed);
     }
@@ -244,7 +311,25 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
                          number,
                          launch,
                          Origin.USER,
+                         RunOptions.DEFAULT,
                          new ConsoleBuffer(),
+                         false);
+    }
+
+    /// A new entry for a launch Eclipse just added: the agent's when it was announced.
+    private Entry arrived(ILaunch launch) {
+        Entry entry = newEntry(launch);
+        Expected announced = claim(entry.configurationName());
+        if (announced == null) {
+            return entry;
+        }
+
+        return new Entry(entry.id(), //
+                         entry.number(),
+                         launch,
+                         Origin.AGENT,
+                         announced.options(),
+                         entry.console(),
                          false);
     }
 
@@ -345,7 +430,7 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
     }
 
     private Entry register(ILaunch launch) {
-        Entry entry = this.entries.computeIfAbsent(launch, this::newEntry);
+        Entry entry = this.entries.computeIfAbsent(launch, this::arrived);
         hookAll(launch, entry.console());
         return entry;
     }

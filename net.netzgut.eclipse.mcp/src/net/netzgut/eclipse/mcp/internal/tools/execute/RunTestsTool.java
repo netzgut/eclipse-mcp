@@ -32,6 +32,7 @@ import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
 import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
 import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.RunOptions;
 import net.netzgut.eclipse.mcp.internal.eclipse.jdt.SourceLines;
 import net.netzgut.eclipse.mcp.internal.eclipse.jdt.SymbolResolver;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
@@ -131,14 +132,26 @@ public final class RunTestsTool extends BaseTool {
 
         AtomicReference<LaunchRegistry.@Nullable Entry> entry = new AtomicReference<>();
         LaunchRegistry launches = this.environment.launches();
-        Jobs.Outcome<JUnitRuns.Run> outcome =
-            Jobs.run("Tests " + target.label(),
-                     null,
-                     context,
-                     deadline,
-                     monitor -> JUnitRuns.run(configuration, //
-                                              monitor,
-                                              launch -> entry.set(launches.markAgent(launch))));
+        Runnable withdraw = launches.expectAgent(configuration.getName(), RunOptions.DEFAULT);
+        Jobs.Outcome<JUnitRuns.Run> outcome;
+        try {
+            outcome = Jobs.run("Tests " + target.label(),
+                               null,
+                               context,
+                               deadline,
+                               monitor -> JUnitRuns.run(configuration, //
+                                                        monitor,
+                                                        launch -> entry.set(launches.markAgent(launch))));
+        }
+        catch (ToolFailure | RuntimeException e) {
+            withdraw.run();
+            throw e;
+        }
+
+        if (outcome instanceof Jobs.Outcome.StillRunning<JUnitRuns.Run> == false) {
+            // Whatever did not start by now never will; a user launch must not take its place
+            withdraw.run();
+        }
 
         JUnitRuns.@Nullable Run run = Jobs.value(outcome);
 

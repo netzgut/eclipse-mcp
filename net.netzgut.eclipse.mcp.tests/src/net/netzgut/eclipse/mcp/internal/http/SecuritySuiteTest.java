@@ -149,6 +149,7 @@ class SecuritySuiteTest {
                                        defaults.launchAllowlist(),
                                        List.of(),
                                        List.of(new PathMapping("/workspace", directory.toString())),
+                                       false,
                                        false));
 
         // ACT
@@ -170,6 +171,7 @@ class SecuritySuiteTest {
                                        defaults.launchAllowlist(),
                                        List.of(),
                                        List.of(),
+                                       false,
                                        false));
     }
 

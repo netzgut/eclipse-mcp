@@ -86,6 +86,7 @@ class ServerControllerTest {
                                          List.of("*"),
                                          List.of(),
                                          List.of(),
+                                         false,
                                          false);
 
         // ACT
@@ -112,7 +113,8 @@ class ServerControllerTest {
                                                            List.of("App*"),
                                                            List.of("http://localhost:6274"),
                                                            List.of(),
-                                                           true));
+                                                           true,
+                                                           false));
 
         // ASSERT
         assertInstanceOf(Status.Running.class, status);
@@ -402,6 +404,7 @@ class ServerControllerTest {
                             List.of("*"),
                             List.of(),
                             List.of(),
+                            false,
                             false);
     }
 
