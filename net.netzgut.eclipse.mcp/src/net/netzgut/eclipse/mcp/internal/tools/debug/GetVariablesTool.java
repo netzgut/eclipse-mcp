@@ -1,5 +1,6 @@
 package net.netzgut.eclipse.mcp.internal.tools.debug;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.debug.core.DebugException;
@@ -12,6 +13,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.ElementReader;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Evaluations;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.JdiValues;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Stops;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Values;
@@ -32,7 +34,7 @@ public final class GetVariablesTool extends BaseTool {
 
     private static final String DESCRIPTION =
         "Reads the variables of a stack frame of a stop, such as S7; frame 0 is the top. Without path it returns "
-                                              + "this and the local variables. path expands one value, such as this.items[3].name, and lists its "
+                                              + "this and the local variables. path expands one value, such as this.items[3].name or $1.name for a result of evaluate, and lists its "
                                               + "elements or fields, "
                                               + Values.LISTED_CHILDREN
                                               + " per page. depth expands nested values, up to "
@@ -44,32 +46,40 @@ public final class GetVariablesTool extends BaseTool {
                                               + " seconds, or any in a stop from suspend, shows its fields. "
                                               + "Strings are cut at "
                                               + Values.STRING_LIMIT
-                                              + " characters. No method but toArray() is called.";
+                                              + " characters. Without toString, no method but toArray() is called. toString: true adds each object's toString(), cut at "
+                                              + Values.STRING_LIMIT
+                                              + " characters; it runs code in the debugged JVM, such as a lazy load. A call that throws "
+                                              + "or runs longer than "
+                                              + Evaluations.TO_STRING_TIMEOUT.toSeconds()
+                                              + " seconds is reported instead. A stop "
+                                              + "from suspend cannot call toString().";
 
     private static final String INPUT_SCHEMA =
         """
         {"type": "object", "properties": {
            "stop": {"type": "string", "description": "A stop, such as S7"},
            "frame": {"type": "integer", "minimum": 0, "description": "Stack frame index, 0 for the top; default 0"},
-           "path": {"type": "string", "description": "A value to expand, such as this.items[3].name"},
+           "path": {"type": "string", "description": "A value to expand, such as this.items[3].name, or $1 for a result of evaluate"},
            "depth": {"type": "integer", "minimum": 1, "maximum": 3, "description": "Levels to expand; default 1"},
-           "cursor": {"type": "string", "description": "From a previous call, for the next page of elements"}},
+           "cursor": {"type": "string", "description": "From a previous call, for the next page of elements"},
+           "toString": {"type": "boolean", "description": "Add each object's toString(); default false"}},
          "required": ["stop"], "additionalProperties": false}
         """;
 
-    private static final JsonObject OUTPUT_SCHEMA = JsonParser
-                                                              .parseString("""
+    private static final JsonObject OUTPUT_SCHEMA = JsonParser.parseString("""
                                                                            {"type": "object", "properties": {
-                                                                              "stop": {"type": "string"}, "frame": {"type": "integer"}, "method": {"type": "string"},
-                                                                              "path": {"type": "string"},
-                                                                              "value": %s,
-                                                                              "variables": {"type": "array", "items": %s},
-                                                                              "total": {"type": "integer", "description": "Elements or fields of the value at path"},
-                                                                              "nextCursor": {"type": "string", "description": "Pass as cursor for the next page"}},
-                                                                            "required": ["stop", "frame", "method", "variables"]}
-                                                                           """.formatted(VariableJson.VARIABLE_SCHEMA,
-                                                                                         VariableJson.VARIABLE_SCHEMA))
-                                                              .getAsJsonObject();
+                                                                              """
+                                                                           + DebugTools.HOT_CODE_REPLACE_PROPERTY
+                                                                           + """
+                                                                                "stop": {"type": "string"}, "frame": {"type": "integer"}, "method": {"type": "string"},
+                                                                                "path": {"type": "string"},
+                                                                                "value": %s,
+                                                                                "variables": {"type": "array", "items": %s},
+                                                                                "total": {"type": "integer", "description": "Elements or fields of the value at path"},
+                                                                                "nextCursor": {"type": "string", "description": "Pass as cursor for the next page"}},
+                                                                              "required": ["stop", "frame", "method", "variables"]}
+                                                                             """
+           .formatted(VariableJson.VARIABLE_SCHEMA, VariableJson.VARIABLE_SCHEMA)).getAsJsonObject();
 
     private final Environment environment;
 
@@ -84,6 +94,12 @@ public final class GetVariablesTool extends BaseTool {
         int index = arguments.integer("frame", 0);
         int depth = arguments.integer("depth", 1);
         String path = arguments.optionalString("path");
+        boolean describe = arguments.bool("toString", false);
+        if (describe && stop.reason().kind() == Stops.Kind.SUSPEND) {
+            throw new ToolFailure(("%s comes from a suspend. The JVM calls methods only in a thread stopped by a "
+                                   + "breakpoint or a step, so toString() cannot run there. Read it without "
+                                   + "toString.").formatted(stop.id()));
+        }
 
         try {
             IStackFrame[] frames = stop.thread().getStackFrames();
@@ -96,7 +112,11 @@ public final class GetVariablesTool extends BaseTool {
             IJavaStackFrame frame = (IJavaStackFrame) frames[index];
             try (ElementReader elements =
                 this.environment.debugger().evaluations().elements(stop, frame, context::isCancelled)) {
-                List<Values.Slot> roots = JdiValues.roots(frame, elements);
+                List<Values.Slot> roots = new ArrayList<>(JdiValues.roots(frame, elements));
+                Values.Describer describer = Values.NO_DESCRIPTION;
+                if (describe) {
+                    describer = this.environment.debugger().evaluations().describer(stop, frame, context::isCancelled);
+                }
 
                 JsonObject json = new JsonObject();
                 json.addProperty("stop", stop.id());
@@ -109,19 +129,23 @@ public final class GetVariablesTool extends BaseTool {
                                                                                             frame.getLineNumber()));
 
                 if (path == null) {
-                    List<Values.Node> nodes = Values.render(roots, depth);
+                    List<Values.Node> nodes = Values.render(roots, depth, describer);
                     json.add("variables", VariableJson.json(nodes));
                     VariableJson.text(nodes, "  ", text);
-                    return ToolResult.of(text.toString(), json);
+                    return DebugTools.withHotCodeReplace(ToolResult.of(text.toString(), json),
+                                                         stop.launch(),
+                                                         this.environment.debugger());
                 }
 
-                return expanded(Values.resolve(roots,
-                                               path),
-                                path,
-                                depth,
-                                arguments.optionalString("cursor"),
-                                json,
-                                text);
+                roots.addAll(this.environment.debugger().evaluations().results(stop.id(), elements));
+                ToolResult expanded = expanded(Values.resolve(roots, path),
+                                               path,
+                                               depth,
+                                               arguments.optionalString("cursor"),
+                                               describer,
+                                               json,
+                                               text);
+                return DebugTools.withHotCodeReplace(expanded, stop.launch(), this.environment.debugger());
             }
         }
         catch (IllegalArgumentException e) {
@@ -139,6 +163,7 @@ public final class GetVariablesTool extends BaseTool {
                                        String path,
                                        int depth,
                                        @Nullable String cursor,
+                                       Values.Describer describer,
                                        JsonObject json,
                                        StringBuilder text) throws ToolFailure, DebugException {
         int offset = 0;
@@ -155,10 +180,10 @@ public final class GetVariablesTool extends BaseTool {
             }
         }
 
-        Values.Node value = Values.render(List.of(slot), 1).getFirst();
+        Values.Node value = Values.render(List.of(slot), 1, describer).getFirst();
         Integer size = value.size();
         int total = size == null ? 0 : size;
-        List<Values.Node> children = Values.page(slot.value(), offset, Values.LISTED_CHILDREN, depth);
+        List<Values.Node> children = Values.page(slot.value(), offset, Values.LISTED_CHILDREN, depth, describer);
 
         json.addProperty("path", path);
         json.add("value", VariableJson.json(value));

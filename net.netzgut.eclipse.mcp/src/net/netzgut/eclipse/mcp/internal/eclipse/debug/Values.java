@@ -66,6 +66,35 @@ public final class Values {
                             int length) throws DebugException;
     }
 
+    /// What `toString()` returned for a value, or why it gave nothing.
+    public sealed interface Description {
+
+        /// The text `toString()` returned.
+        ///
+        /// @param truncated the full length of a text that was cut, absent when it was not
+        record Text(String text, //
+                    @Nullable Integer truncated)
+            implements
+                Description {
+        }
+
+        /// Why there is no text, such as an exception or a timeout.
+        record Failed(String reason) implements Description {
+        }
+    }
+
+    /// Describes objects and collections by their `toString()`.
+    @FunctionalInterface
+    public interface Describer {
+
+        /// The description of a value, absent when it has none to give. A text may be of any length.
+        @Nullable
+        Description describe(Value value) throws DebugException;
+    }
+
+    /// Describes nothing: no method is called.
+    public static final Describer NO_DESCRIPTION = _ -> null;
+
     /// A named value: a variable, a field or an element.
     ///
     /// @param declaredType the type the variable was declared with, absent for an element
@@ -81,6 +110,7 @@ public final class Values {
     /// @param children the listed children, empty when the value was not expanded
     /// @param moreChildren children that exist beyond the listed ones
     /// @param changed whether the value differs from the thread's previous stop
+    /// @param description what `toString()` returned, absent when it was not called
     public record Node(String name,
                        @Nullable String declaredType,
                        String type,
@@ -89,7 +119,8 @@ public final class Values {
                        @Nullable Integer truncated,
                        List<Node> children,
                        int moreChildren,
-                       boolean changed) {
+                       boolean changed,
+                       @Nullable Description description) {
 
         public Node {
             children = List.copyOf(children);
@@ -105,7 +136,8 @@ public final class Values {
                             this.truncated,
                             this.children,
                             this.moreChildren,
-                            true);
+                            true,
+                            this.description);
         }
     }
 
@@ -128,10 +160,18 @@ public final class Values {
     /// Renders slots to `depth` levels: 1 lists them, 2 adds their children, and so on.
     public static List<Node> render(List<Slot> slots, //
                                     int depth) throws DebugException {
+        return render(slots, depth, NO_DESCRIPTION);
+    }
+
+    /// Renders slots to `depth` levels, and describes each object and collection with `describer`. A description is cut
+    /// at [#STRING_LIMIT] characters.
+    public static List<Node> render(List<Slot> slots, //
+                                    int depth,
+                                    Describer describer) throws DebugException {
         int[] budget = { NODE_BUDGET };
         List<Node> nodes = new ArrayList<>();
         for (Slot slot : slots) {
-            nodes.add(node(slot, depth - 1, budget));
+            nodes.add(node(slot, depth - 1, budget, describer));
         }
 
         return nodes;
@@ -242,13 +282,15 @@ public final class Values {
     public static List<Node> page(Value value, //
                                   int offset,
                                   int length,
-                                  int depth) throws DebugException {
-        return render(value.children(offset, length), depth);
+                                  int depth,
+                                  Describer describer) throws DebugException {
+        return render(value.children(offset, length), depth, describer);
     }
 
     private static Node node(Slot slot, //
                              int levelsBelow,
-                             int[] budget) throws DebugException {
+                             int[] budget,
+                             Describer describer) throws DebugException {
         budget[0]--;
         Value value = slot.value();
 
@@ -267,14 +309,36 @@ public final class Values {
             if (levelsBelow > 0 && budget[0] > 0) {
                 int listed = Math.min(size, Math.min(LISTED_CHILDREN, budget[0]));
                 for (Slot child : value.children(0, listed)) {
-                    children.add(node(child, levelsBelow - 1, budget));
+                    children.add(node(child, levelsBelow - 1, budget, describer));
                 }
 
                 more = size - children.size();
             }
         }
 
-        return new Node(slot.name(), slot.declaredType(), value.type(), text, size, truncated, children, more, false);
+        Description description = null;
+        if (value.kind() == Kind.OBJECT || value.kind() == Kind.COLLECTION) {
+            description = cut(describer.describe(value));
+        }
+
+        return new Node(slot.name(),
+                        slot.declaredType(),
+                        value.type(),
+                        text,
+                        size,
+                        truncated,
+                        children,
+                        more,
+                        false,
+                        description);
+    }
+
+    private static @Nullable Description cut(@Nullable Description description) {
+        if (description instanceof Description.Text(String text, _) && text.length() > STRING_LIMIT) {
+            return new Description.Text(text.substring(0, STRING_LIMIT), text.length());
+        }
+
+        return description;
     }
 
     private static boolean hasChildren(Kind kind) {

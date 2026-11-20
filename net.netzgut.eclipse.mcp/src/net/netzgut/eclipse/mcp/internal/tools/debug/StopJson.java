@@ -42,7 +42,8 @@ public final class StopJson {
            "exception": {"type": "string"},
            "frames": {"type": "array", "items": {"type": "object", "properties": {
               "index": {"type": "integer"}, "method": {"type": "string"}, "line": {"type": "integer"},
-              "path": {"type": "string"}, "obsolete": {"type": "boolean"}},
+              "path": {"type": "string"}, "obsolete": {"type": "boolean"},
+              "stale": {"type": "boolean", "description": "The running class is older than its source, so lines may not match"}},
               "required": ["index", "method", "line"]}},
            "moreFrames": {"type": "integer", "description": "Frames below the listed ones"},
            "variables": {"type": "array", "items": %s,
@@ -54,11 +55,14 @@ public final class StopJson {
     /// One frame as listed.
     ///
     /// @param path the source file in the client's form, absent without source in the workspace
+    /// @param obsolete whether a hot code replace replaced the frame's method
+    /// @param stale whether the frame's class is older than its source, after a failed hot code replace
     record Frame(int index, //
                  String method,
                  int line,
                  @Nullable String path,
-                 boolean obsolete) {
+                 boolean obsolete,
+                 boolean stale) {
     }
 
     /// A stop as listed.
@@ -92,7 +96,8 @@ public final class StopJson {
                                      method(frame),
                                      frame.getLineNumber(),
                                      path(frame, locator, paths),
-                                     frame.isObsolete()));
+                                     frame.isObsolete(),
+                                     frame.isOutOfSynch()));
             }
         }
 
@@ -155,6 +160,9 @@ public final class StopJson {
             if (frame.obsolete()) {
                 item.addProperty("obsolete", true);
             }
+            if (frame.stale()) {
+                item.addProperty("stale", true);
+            }
             frames.add(item);
         }
 
@@ -193,6 +201,9 @@ public final class StopJson {
             }
             if (frame.obsolete()) {
                 text.append(" [obsolete]");
+            }
+            if (frame.stale()) {
+                text.append(" [stale: the class is older than its source]");
             }
         }
 

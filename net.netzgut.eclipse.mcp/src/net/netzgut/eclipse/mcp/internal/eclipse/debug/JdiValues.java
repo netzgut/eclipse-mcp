@@ -116,6 +116,7 @@ public final class JdiValues {
                                "null",
                                "null",
                                null,
+                               null,
                                elements);
         }
 
@@ -123,6 +124,7 @@ public final class JdiValues {
             return new Adapted(Values.Kind.PRIMITIVE,
                                primitive.getReferenceTypeName(),
                                primitive.getValueString(),
+                               null,
                                null,
                                elements);
         }
@@ -134,6 +136,7 @@ public final class JdiValues {
                                type,
                                summary,
                                array,
+                               null,
                                elements);
         }
 
@@ -141,7 +144,12 @@ public final class JdiValues {
             return object(object, elements);
         }
 
-        return new Adapted(Values.Kind.OBJECT, value.getReferenceTypeName(), value.getValueString(), value, elements);
+        return new Adapted(Values.Kind.OBJECT,
+                           value.getReferenceTypeName(),
+                           value.getValueString(),
+                           value,
+                           null,
+                           elements);
     }
 
     private static Values.Value object(IJavaObject object, //
@@ -151,6 +159,7 @@ public final class JdiValues {
             return new Adapted(Values.Kind.STRING, //
                                type,
                                object.getValueString(),
+                               null,
                                null,
                                elements);
         }
@@ -163,6 +172,7 @@ public final class JdiValues {
                                type,
                                text,
                                null,
+                               null,
                                elements);
         }
 
@@ -170,7 +180,7 @@ public final class JdiValues {
             IJavaFieldVariable name = object.getField("name", true);
             String text = name == null ? object.getValueString() //
                                        : name.getValue().getValueString();
-            return new Adapted(Values.Kind.SIMPLE, type, text, null, elements);
+            return new Adapted(Values.Kind.SIMPLE, type, text, null, null, elements);
         }
 
         Shape shape = shape(object.getJavaType());
@@ -181,11 +191,12 @@ public final class JdiValues {
                                type,
                                "%s size=%d".formatted(type, read.getLength()),
                                read,
+                               object,
                                elements);
         }
 
         String summary = "%s (id=%d)".formatted(type, object.getUniqueId());
-        return new Adapted(Values.Kind.OBJECT, type, summary, object, elements);
+        return new Adapted(Values.Kind.OBJECT, type, summary, object, object, elements);
     }
 
     /// Whether a type is a map or a collection, read from its interfaces without a call. A map comes first, for a type
@@ -224,14 +235,22 @@ public final class JdiValues {
         return false;
     }
 
+    /// The object behind a value from [#value], absent for a primitive, string, array or null.
+    public static @Nullable IJavaObject objectOf(Values.Value value) {
+        return value instanceof Adapted adapted ? adapted.object() //
+                                                : null;
+    }
+
     /// A JDT value with what [Values] needs, read once.
     ///
     /// @param source where the children come from: an array, the elements of a collection, or the object
+    /// @param object the object itself, for an object or a collection
     /// @param elements reads the elements of the collections among the children
     private record Adapted(Values.Kind kind, //
                            String type,
                            String text,
                            @Nullable IValue source,
+                           @Nullable IJavaObject object,
                            Elements elements)
         implements
             Values.Value {

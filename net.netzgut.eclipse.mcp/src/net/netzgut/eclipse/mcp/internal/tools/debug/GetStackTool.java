@@ -46,11 +46,15 @@ public final class GetStackTool extends BaseTool {
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
                                {"type": "object", "properties": {
-                                  "launch": {"type": "string"}, "ended": {"type": "boolean"},
-                                  "exitCode": {"type": "integer"},
-                                  "stops": {"type": "array", "items": %s}},
-                                "required": ["launch", "ended", "stops"]}
-                               """.formatted(StopJson.STOP_SCHEMA)).getAsJsonObject();
+                                  """
+                               + DebugTools.HOT_CODE_REPLACE_PROPERTY
+                               + """
+                                    "launch": {"type": "string"}, "ended": {"type": "boolean"},
+                                    "exitCode": {"type": "integer"},
+                                    "stops": {"type": "array", "items": %s}},
+                                  "required": ["launch", "ended", "stops"]}
+                                 """
+           .formatted(StopJson.STOP_SCHEMA)).getAsJsonObject();
 
     private final Environment environment;
 
@@ -75,6 +79,8 @@ public final class GetStackTool extends BaseTool {
             return ToolResult.error("Interrupted.");
         }
 
-        return DebugTools.launchState(entry, stops, this.environment.paths(), debugger);
+        return DebugTools.withHotCodeReplace(DebugTools.launchState(entry, stops, this.environment.paths(), debugger),
+                                             entry.launch(),
+                                             debugger);
     }
 }

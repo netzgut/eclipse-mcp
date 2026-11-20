@@ -1,6 +1,7 @@
 package net.netzgut.eclipse.mcp.internal.eclipse.debug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -119,6 +120,62 @@ class ValuesTest {
             // ASSERT
             assertEquals("short", node.value());
             assertNull(node.truncated());
+        }
+    }
+
+    @Nested
+    class Describe {
+
+        @Test
+        void shouldDescribeObjectsAndCollectionsOnly() throws DebugException {
+            // ARRANGE
+            List<String> described = new ArrayList<>();
+            Values.Describer describer = value -> {
+                described.add(value.type());
+                return new Values.Description.Text("described", null);
+            };
+
+            // ACT
+            Values.render(frame(), 3, describer);
+
+            // ASSERT
+            assertEquals(List.of("app.Item", "app.Item", "app.Item", "app.Item", "app.Item", "app.Shop", "java.util.ArrayList"),
+                         described.stream().sorted().toList());
+        }
+
+        @Test
+        void shouldCutALongDescription() throws DebugException {
+            // ACT
+            Values.Node node = Values.render(List.of(object("box", "app.Box")),
+                                             1,
+                                             _ -> new Values.Description.Text("y".repeat(1200), null))
+                                     .getFirst();
+
+            // ASSERT
+            Values.Description.Text text = assertInstanceOf(Values.Description.Text.class, node.description());
+            assertEquals(Values.STRING_LIMIT, text.text().length());
+            assertEquals(1200, text.truncated());
+        }
+
+        @Test
+        void shouldKeepAFailure() throws DebugException {
+            // ACT
+            Values.Node node = Values.render(List.of(object("box", "app.Box")),
+                                             1,
+                                             _ -> new Values.Description.Failed("toString() threw X"))
+                                     .getFirst();
+
+            // ASSERT
+            assertEquals(new Values.Description.Failed("toString() threw X"), node.description());
+        }
+
+        @Test
+        void shouldDescribeNothingByDefault() throws DebugException {
+            // ACT
+            Values.Node node = Values.render(List.of(object("box", "app.Box")), 1).getFirst();
+
+            // ASSERT
+            assertNull(node.description());
         }
     }
 

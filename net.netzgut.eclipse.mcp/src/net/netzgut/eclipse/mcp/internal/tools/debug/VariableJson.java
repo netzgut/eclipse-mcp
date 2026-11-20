@@ -23,6 +23,9 @@ final class VariableJson {
            "size": {"type": "integer", "description": "Elements of an array or collection, fields of an object"},
            "truncated": {"type": "integer", "description": "The full length of a string that was cut"},
            "changed": {"type": "boolean", "description": "Differs from the thread's previous stop in this method"},
+           "toString": {"type": "string", "description": "What toString() returned, with toString: true"},
+           "toStringTruncated": {"type": "integer", "description": "The full length of a toString() text that was cut"},
+           "toStringFailed": {"type": "string", "description": "Why toString() gave no text, such as an exception"},
            "children": {"type": "array", "items": {"type": "object"}},
            "moreChildren": {"type": "integer"}},
          "required": ["name", "type", "value"]}""";
@@ -59,6 +62,18 @@ final class VariableJson {
         if (node.changed()) {
             json.addProperty("changed", true);
         }
+        switch (node.description()) {
+            case Values.Description.Text(String text, Integer truncated) -> {
+                json.addProperty("toString", text);
+                if (truncated != null) {
+                    json.addProperty("toStringTruncated", truncated);
+                }
+            }
+            case Values.Description.Failed(String reason) -> json.addProperty("toStringFailed", reason);
+            case null -> {
+                // toString() was not called
+            }
+        }
         if (node.children().isEmpty() == false) {
             json.add("children", json(node.children()));
         }
@@ -89,6 +104,19 @@ final class VariableJson {
             }
             if (node.changed()) {
                 text.append(" (changed)");
+            }
+            switch (node.description()) {
+                case Values.Description.Text(String described, Integer truncated) -> {
+                    text.append(" toString: \"").append(described);
+                    if (truncated != null) {
+                        text.append("... (%d characters)".formatted(truncated));
+                    }
+                    text.append('"');
+                }
+                case Values.Description.Failed(String reason) -> text.append(" toString: ").append(reason);
+                case null -> {
+                    // toString() was not called
+                }
             }
 
             text(node.children(), indent + "  ", text);

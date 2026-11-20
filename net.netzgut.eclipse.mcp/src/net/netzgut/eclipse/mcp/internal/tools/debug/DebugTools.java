@@ -1,8 +1,10 @@
 package net.netzgut.eclipse.mcp.internal.tools.debug;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.debug.core.DebugException;
+import org.eclipse.debug.core.ILaunch;
 import org.jspecify.annotations.NullMarked;
 
 import com.google.gson.JsonArray;
@@ -11,6 +13,7 @@ import com.google.gson.JsonObject;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.HotCodeReplaceReports;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Stops;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
@@ -22,6 +25,16 @@ final class DebugTools {
     static final String USER_LAUNCH_REFUSED =
         "%s was started by the user. The agent may debug it only while 'The agent may debug launches I started' "
                                               + "is on in Preferences > MCP Server.";
+
+    /// The output schema property for [#withHotCodeReplace], with a trailing comma.
+    static final String HOT_CODE_REPLACE_PROPERTY =
+        """
+        "hotCodeReplace": {"type": "array", "description": "What Eclipse's hot code replace did in the launch since the last debug result",
+           "items": {"type": "object", "properties": {
+              "result": {"type": "string", "enum": ["replaced", "failed", "obsolete"]},
+              "message": {"type": "string", "description": "Eclipse's reason for a failure"}},
+            "required": ["result"]}},
+        """;
 
     private DebugTools() {
         // Static functions only
@@ -123,6 +136,40 @@ final class DebugTools {
         }
 
         return ToolResult.of(head + text, json);
+    }
+
+    /// The result with the hot code replace reports of the launch added, which clears them.
+    static ToolResult withHotCodeReplace(ToolResult result, //
+                                         ILaunch launch,
+                                         Debugger debugger) {
+        List<HotCodeReplaceReports.Report> reports = debugger.hotCodeReplace().take(launch);
+        if (reports.isEmpty()) {
+            return result;
+        }
+
+        JsonObject json = result.structuredContent() instanceof JsonObject object ? object : new JsonObject();
+
+        JsonArray array = new JsonArray();
+        StringBuilder text = new StringBuilder(result.text());
+        for (HotCodeReplaceReports.Report report : reports) {
+            JsonObject item = new JsonObject();
+            item.addProperty("result", report.kind().name().toLowerCase(Locale.ROOT));
+            String message = report.message();
+            if (message != null) {
+                item.addProperty("message", message);
+            }
+            array.add(item);
+
+            text.append('\n').append(switch (report.kind()) {
+                case REPLACED -> "Hot code replace: Eclipse replaced the changed classes.";
+                case FAILED -> "Hot code replace failed: %s. The old classes keep running, and their frames are marked stale.".formatted(message);
+                case OBSOLETE -> "Hot code replace: frames marked obsolete run the old code of a replaced method.";
+            });
+        }
+
+        JsonObject copy = json.deepCopy();
+        copy.add("hotCodeReplace", array);
+        return new ToolResult(text.toString(), copy, result.isError());
     }
 
     /// A running launch the agent may debug.

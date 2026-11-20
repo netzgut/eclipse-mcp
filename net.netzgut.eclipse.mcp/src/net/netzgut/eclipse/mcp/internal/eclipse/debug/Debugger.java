@@ -27,13 +27,14 @@ import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
 @NullMarked
 public final class Debugger {
 
-    private final LaunchRegistry   launches;
-    private final AgentBreakpoints breakpoints;
-    private final BooleanSupplier  userLaunchesAllowed;
-    private final BreakpointGate   gate;
-    private final Stops            stops       = new Stops();
-    private final ChangeMarks      marks       = new ChangeMarks();
-    private final Evaluations      evaluations = new Evaluations();
+    private final LaunchRegistry        launches;
+    private final AgentBreakpoints      breakpoints;
+    private final BooleanSupplier       userLaunchesAllowed;
+    private final BreakpointGate        gate;
+    private final Stops                 stops       = new Stops();
+    private final ChangeMarks           marks       = new ChangeMarks();
+    private final Evaluations           evaluations = new Evaluations(this.stops);
+    private final HotCodeReplaceReports hotCodeReplace;
 
     /// The stops the agent caused by a step or a suspend, by id. Guarded by itself.
     private final Set<String> held = ConcurrentHashMap.newKeySet();
@@ -47,6 +48,7 @@ public final class Debugger {
         this.userLaunchesAllowed = userLaunchesAllowed;
         this.gate = new BreakpointGate(launches, breakpoints, userLaunchesAllowed);
         breakpoints.enforceWith(this.gate::enforce);
+        this.hotCodeReplace = new HotCodeReplaceReports(launches);
     }
 
     /// A debugger that is not started and refuses the user's launches. For an environment whose tools do not debug.
@@ -64,9 +66,11 @@ public final class Debugger {
         DebugPlugin.getDefault().addDebugEventListener(this.gate);
 
         this.stops.start();
+        this.hotCodeReplace.start();
     }
 
     public void stop() {
+        this.hotCodeReplace.stop();
         this.stops.stop();
 
         DebugPlugin.getDefault().removeDebugEventListener(this.gate);
@@ -78,6 +82,10 @@ public final class Debugger {
 
     public ChangeMarks changeMarks() {
         return this.marks;
+    }
+
+    public HotCodeReplaceReports hotCodeReplace() {
+        return this.hotCodeReplace;
     }
 
     public Evaluations evaluations() {
@@ -123,20 +131,23 @@ public final class Debugger {
 
     /// What the agent left behind when the server stopped.
     ///
+    /// @param releaseResults lets the JVMs collect the evaluation results
     /// @param breakpoints the ids of the agent breakpoints
     /// @param attached the agent's launches attached to a running JVM
     /// @param stopped the agent's other launches that are stopped
     /// @param held the stops in the user's launches that the agent holds: at an agent breakpoint, after a step of the
     ///            agent, or suspended by the agent
-    public record Leftovers(List<String> breakpoints,
+    public record Leftovers(Runnable releaseResults,
+                            List<String> breakpoints,
                             List<ILaunch> attached,
                             List<ILaunch> stopped,
                             List<Stops.Stop> held) {
     }
 
     /// Notes what the agent leaves behind when the server stops. Only what is noted here is ended by [#cleanUp], so a
-    /// server that starts again meanwhile keeps what its agent does.
+    /// server that starts again meanwhile keeps what its agent does. The evaluation results are forgotten at once.
     public Leftovers leftovers() {
+        Runnable releaseResults = this.evaluations.takeAll();
         List<String> ids = List.copyOf(this.breakpoints.all().keySet());
         List<ILaunch> attached = new ArrayList<>();
         List<ILaunch> stopped = new ArrayList<>();
@@ -165,19 +176,22 @@ public final class Debugger {
 
         this.held.clear();
 
-        return new Leftovers(ids, //
+        return new Leftovers(releaseResults, //
+                             ids,
                              List.copyOf(attached),
                              List.copyOf(stopped),
                              List.copyOf(held));
     }
 
-    /// Ends what [#leftovers] noted. It removes the agent breakpoints, disconnects the attached launches and terminates
-    /// the stopped ones. The agent's running launches keep running. In the user's launches it resumes the held stops
-    /// that are still open.
+    /// Ends what [#leftovers] noted. It releases the evaluation results, removes the agent breakpoints, disconnects the
+    /// attached launches and terminates the stopped ones. The agent's running launches keep running. In the user's
+    /// launches it resumes the held stops that are still open.
     ///
     /// @param errorLog receives what could not be removed, disconnected or terminated
     public void cleanUp(Leftovers leftovers, //
                         Consumer<Throwable> errorLog) {
+        leftovers.releaseResults().run();
+
         for (String id : leftovers.breakpoints()) {
             try {
                 this.breakpoints.remove(id);

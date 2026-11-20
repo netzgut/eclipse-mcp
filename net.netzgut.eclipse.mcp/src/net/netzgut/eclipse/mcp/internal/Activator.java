@@ -36,6 +36,7 @@ import net.netzgut.eclipse.mcp.internal.tools.TierResources;
 import net.netzgut.eclipse.mcp.internal.tools.TierTool;
 import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
 import net.netzgut.eclipse.mcp.internal.tools.WithUnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.tools.debug.EvaluateTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.GetStackTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.GetVariablesTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.ListBreakpointsTool;
@@ -245,6 +246,7 @@ public class Activator implements BundleActivator {
         all.add(new SuspendTool(environment));
         all.add(new GetVariablesTool(environment));
         all.add(new ResumeTool(environment));
+        all.add(new EvaluateTool(environment));
 
         Supplier<List<String>> unsaved = () -> {
             PathContext paths = environment.paths();

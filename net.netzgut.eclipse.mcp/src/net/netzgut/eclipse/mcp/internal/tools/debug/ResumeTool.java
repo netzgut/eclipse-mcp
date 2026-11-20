@@ -55,19 +55,22 @@ public final class ResumeTool extends BaseTool {
          "required": ["stop"], "additionalProperties": false}
         """;
 
-    private static final JsonObject OUTPUT_SCHEMA =
-        JsonParser.parseString("""
-                               {"type": "object", "properties": {
-                                    "launch": {"type": "string"},
-                                    "state": {"type": "string", "enum": ["stopped", "running", "ended"]},
-                                    "stop": %s,
-                                    "exitCode": {"type": "integer"},
-                                    "testRun": {"type": "boolean", "description": "The launch is a test run; get_test_results reads its results"},
-                                    "otherStops": {"type": "array", "items": {"type": "string"},
-                                                   "description": "Other open stops of the launch"}},
-                                  "required": ["launch", "state", "otherStops"]}
-                                 """.formatted(StopJson.STOP_SCHEMA))
-                  .getAsJsonObject();
+    private static final JsonObject OUTPUT_SCHEMA = JsonParser
+                                                              .parseString("""
+                                                                           {"type": "object", "properties": {
+                                                                              """
+                                                                           + DebugTools.HOT_CODE_REPLACE_PROPERTY
+                                                                           + """
+                                                                                "launch": {"type": "string"},
+                                                                                "state": {"type": "string", "enum": ["stopped", "running", "ended"]},
+                                                                                "stop": %s,
+                                                                                "exitCode": {"type": "integer"},
+                                                                                "testRun": {"type": "boolean", "description": "The launch is a test run; get_test_results reads its results"},
+                                                                                "otherStops": {"type": "array", "items": {"type": "string"},
+                                                                                               "description": "Other open stops of the launch"}},
+                                                                              "required": ["launch", "state", "otherStops"]}
+                                                                             """.formatted(StopJson.STOP_SCHEMA))
+                                                              .getAsJsonObject();
 
     private static final int DEFAULT_WAIT_SECONDS = 30;
 
@@ -146,7 +149,7 @@ public final class ResumeTool extends BaseTool {
             }
         }
 
-        return result(entry, next, debugger, wait);
+        return DebugTools.withHotCodeReplace(result(entry, next, debugger, wait), entry.launch(), debugger);
     }
 
     private ToolResult result(LaunchRegistry.Entry entry, Stops.@Nullable Stop next, Debugger debugger, Duration wait) {

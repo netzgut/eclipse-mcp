@@ -32,8 +32,8 @@ public final class SuspendTool extends BaseTool {
 
     private static final String DESCRIPTION =
         "Suspends every thread of a debug launch and returns its stops, as get_stack does. It finds where a "
-                                              + "launch hangs or loops. A thread suspended this way can be read but cannot call a method, so its "
-                                              + "collections show their fields. JVM system threads are left out.";
+                                              + "launch hangs or loops. A thread suspended this way can be read but cannot call a method, so evaluate "
+                                              + "refuses its stop. JVM system threads are left out.";
 
     private static final String INPUT_SCHEMA = """
                                                {"type": "object", "properties": {
@@ -44,11 +44,15 @@ public final class SuspendTool extends BaseTool {
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
                                {"type": "object", "properties": {
-                                  "launch": {"type": "string"}, "ended": {"type": "boolean"},
-                                  "exitCode": {"type": "integer"},
-                                  "stops": {"type": "array", "items": %s}},
-                                "required": ["launch", "ended", "stops"]}
-                               """.formatted(StopJson.STOP_SCHEMA)).getAsJsonObject();
+                                  """
+                               + DebugTools.HOT_CODE_REPLACE_PROPERTY
+                               + """
+                                    "launch": {"type": "string"}, "ended": {"type": "boolean"},
+                                    "exitCode": {"type": "integer"},
+                                    "stops": {"type": "array", "items": %s}},
+                                  "required": ["launch", "ended", "stops"]}
+                                 """
+           .formatted(StopJson.STOP_SCHEMA)).getAsJsonObject();
 
     /// How long the threads get to report their suspension.
     private static final Duration SETTLE = Duration.ofSeconds(5);
@@ -102,6 +106,8 @@ public final class SuspendTool extends BaseTool {
             return ToolResult.error("Interrupted.");
         }
 
-        return DebugTools.launchState(entry, stops, this.environment.paths(), debugger);
+        return DebugTools.withHotCodeReplace(DebugTools.launchState(entry, stops, this.environment.paths(), debugger),
+                                             entry.launch(),
+                                             debugger);
     }
 }

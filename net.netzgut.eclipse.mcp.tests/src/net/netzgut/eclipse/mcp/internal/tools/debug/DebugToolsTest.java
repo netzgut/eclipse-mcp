@@ -36,7 +36,9 @@ import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.debug.core.model.IBreakpoint;
 import org.eclipse.debug.core.model.IDebugTarget;
 import org.eclipse.debug.core.model.IProcess;
+import org.eclipse.jdt.debug.core.IJavaDebugTarget;
 import org.eclipse.jdt.debug.core.IJavaExceptionBreakpoint;
+import org.eclipse.jdt.debug.core.IJavaHotCodeReplaceListener;
 import org.eclipse.jdt.debug.core.IJavaObject;
 import org.eclipse.jdt.debug.core.IJavaStackFrame;
 import org.eclipse.jdt.debug.core.IJavaVariable;
@@ -92,6 +94,8 @@ class DebugToolsTest {
     private static final String LOOPER_PATH  = "/debug-app/src/app/Looper.java";
     private static final String TWINS_PATH   = "/debug-app/src/app/Twins.java";
     private static final String SHAPES_PATH  = "/debug-app/src/app/Shapes.java";
+    private static final String DESCRIBED_PATH = "/debug-app/src/app/Described.java";
+    private static final String SWAPPER_PATH = "/debug-app/src/app/Swapper.java";
     private static final String LISTS_PATH = "/debug-app/src/app/Lists.java";
     private static final String BUSY_PATH = "/debug-app/src/app/Busy.java";
     private static final String SLOW_LISTS_PATH = "/debug-app/src/app/SlowLists.java";
@@ -188,6 +192,54 @@ class DebugToolsTest {
                 String label = "x".repeat(1500);
                 int[] numbers = { 1, 2, 3 };
                 System.out.println(label.length() + boxed + numbers.length);
+            }
+        }
+        """;
+
+    private static final String DESCRIBED = """
+        package app;
+
+        public class Described {
+
+            record Named(String name) {
+                @Override public String toString() { return "Named " + name; }
+            }
+
+            static class Broken {
+                @Override public String toString() { throw new IllegalStateException("broken"); }
+            }
+
+            static class Slow {
+                @Override public String toString() {
+                    try { Thread.sleep(8000); } catch (InterruptedException e) { }
+                    return "slow";
+                }
+            }
+
+            public static void main(String[] args) {
+                Named named = new Named("box");
+                Broken broken = new Broken();
+                Slow slow = new Slow();
+                System.out.println(named.name() + broken.hashCode() + slow.hashCode());
+            }
+        }
+        """;
+
+    private static final String SWAPPER = """
+        package app;
+
+        public class Swapper {
+
+            public static void main(String[] args) throws InterruptedException {
+                while (true) {
+                    work();
+                    Thread.sleep(20);
+                }
+            }
+
+            static int work() {
+                int value = 1;
+                return value;
             }
         }
         """;
@@ -293,6 +345,12 @@ class DebugToolsTest {
     /// Line of the `println` in `main` of [#BUSY], while the spinner thread runs.
     private static final int BUSY_MAIN_LINE = 12;
 
+    /// Line of `return value;` in `work` of [#SWAPPER].
+    private static final int SWAPPER_RETURN_LINE = 14;
+
+    /// Line of the `println` in `main` of [#DESCRIBED], after every local is set.
+    private static final int DESCRIBED_PRINT_LINE = 24;
+
     /// Line of the `println` in `draw` of [#SHAPES], after every local is set.
     private static final int SHAPES_DRAW_LINE = 22;
 
@@ -352,6 +410,8 @@ class DebugToolsTest {
         app.write("app/Looper.java", LOOPER);
         app.write("app/Twins.java", TWINS);
         app.write("app/Shapes.java", SHAPES);
+        app.write("app/Described.java", DESCRIBED);
+        app.write("app/Swapper.java", SWAPPER);
         app.write("app/Lists.java", LISTS);
         app.write("app/SlowLists.java", SLOW_LISTS);
         app.write("app/Busy.java", BUSY);
@@ -369,6 +429,8 @@ class DebugToolsTest {
         this.configurations.add(configuration("Debug Looper", "app.Looper"));
         this.configurations.add(configuration("Debug Twins", "app.Twins"));
         this.configurations.add(configuration("Debug Shapes", "app.Shapes"));
+        this.configurations.add(configuration("Debug Described", "app.Described"));
+        this.configurations.add(configuration("Debug Swapper", "app.Swapper"));
         this.configurations.add(configuration("Debug Lists", "app.Lists"));
         this.configurations.add(configuration("Debug SlowLists", "app.SlowLists"));
         this.configurations.add(configuration("Debug Busy", "app.Busy"));
@@ -1126,6 +1188,66 @@ class DebugToolsTest {
         }
 
         /// Sets a breakpoint, starts the configuration and returns the id of its first stop.
+        @Test
+        void shouldAddAnObjectsToString() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Described", DESCRIBED_PATH, DESCRIBED_PRINT_LINE);
+
+            // ACT
+            JsonObject result = described(stop, "named");
+
+            // ASSERT
+            assertEquals("Named box", result.getAsJsonObject("value").get("toString").getAsString());
+        }
+
+        @Test
+        void shouldReportAToStringThatThrows() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Described", DESCRIBED_PATH, DESCRIBED_PRINT_LINE);
+
+            // ACT
+            JsonObject result = described(stop, "broken");
+
+            // ASSERT
+            String failed = result.getAsJsonObject("value").get("toStringFailed").getAsString();
+            assertTrue(failed.contains("java.lang.IllegalStateException: broken"), failed);
+        }
+
+        @Test
+        void shouldReportAToStringThatRunsTooLong() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Described", DESCRIBED_PATH, DESCRIBED_PRINT_LINE);
+
+            // ACT
+            JsonObject result = described(stop, "slow");
+
+            // ASSERT
+            String failed = result.getAsJsonObject("value").get("toStringFailed").getAsString();
+            assertTrue(failed.contains("ran longer than"), failed);
+        }
+
+        @Test
+        void shouldRefuseToStringInAStopFromSuspend() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", ",\"breakpoints\":[]");
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+            JsonObject suspended = structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+            String stop = suspended.getAsJsonArray("stops").get(0).getAsJsonObject().get("id").getAsString();
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetVariablesTool(environment()),
+                                                          "{\"stop\":\"%s\",\"toString\":true}".formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("comes from a suspend"), failure.getMessage());
+        }
+
+        private JsonObject described(String stop, String path) throws ToolFailure {
+            return structured(new GetVariablesTool(environment()),
+                              "{\"stop\":\"%s\",\"path\":\"%s\",\"toString\":true}".formatted(stop, path));
+        }
+
         private String stopIn(String configuration, String path, int line) throws ToolFailure {
             setLine(path, line, "");
             return firstStop(launch(configuration, "")).get("id").getAsString();
@@ -1417,10 +1539,244 @@ class DebugToolsTest {
     }
 
     @Nested
+    class Evaluate {
+
+        @Test
+        void shouldEvaluateAnExpressionOverTheFramesLocals() throws ToolFailure {
+            // ARRANGE
+            String stop = stopAt("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+
+            // ACT
+            JsonObject result = evaluate(stop, "i + 40 + args.length");
+
+            // ASSERT
+            assertEquals("40", result.getAsJsonObject("value").get("value").getAsString());
+        }
+
+        @Test
+        void shouldChangeTheProgramWithASideEffect() throws ToolFailure {
+            // ARRANGE
+            String stop = stopAt("Debug Looper", LOOPER_PATH, LOOPER_TICK_LINE);
+            evaluate(stop, "ticks = 1000");
+
+            // ACT
+            JsonObject result = evaluate(stop, "ticks");
+
+            // ASSERT
+            assertEquals("1000", result.getAsJsonObject("value").get("value").getAsString());
+        }
+
+        @Test
+        void shouldExpandAResultWithGetVariables() throws ToolFailure {
+            // ARRANGE
+            String stop = stopAt("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+            String name = evaluate(stop, "java.util.List.of(7, 8, 9)").get("name").getAsString();
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"path\":\"%s[2]\"}".formatted(stop, name));
+
+            // ASSERT
+            assertEquals("9", result.getAsJsonObject("value").get("value").getAsString());
+        }
+
+        @Test
+        void shouldReportTheExceptionTheExpressionThrew() throws ToolFailure {
+            // ARRANGE
+            String stop = stopAt("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+
+            // ACT
+            ToolResult result = call(new EvaluateTool(environment()),
+                                     "{\"stop\":\"%s\",\"expression\":\"Integer.parseInt(\\\"x\\\")\"}".formatted(stop));
+
+            // ASSERT
+            assertTrue(result.isError(), result.text());
+            JsonObject json = assertInstanceOf(JsonObject.class, result.structuredContent());
+            assertEquals("java.lang.NumberFormatException", json.get("exception").getAsString(), result.text());
+            assertEquals("For input string: \"x\"", json.get("message").getAsString());
+        }
+
+        @Test
+        void shouldRefuseAnExpressionThatDoesNotCompile() throws ToolFailure {
+            // ARRANGE
+            String stop = stopAt("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new EvaluateTool(environment()),
+                                                          "{\"stop\":\"%s\",\"expression\":\"nothing + 1\"}".formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("does not compile"), failure.getMessage());
+        }
+
+        @Test
+        void shouldEndAnEvaluationThatOutlivesItsTimeout() throws ToolFailure {
+            // ARRANGE
+            String stop = stopAt("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+
+            // ACT
+            ToolResult result = call(new EvaluateTool(environment()),
+                                     "{\"stop\":\"%s\",\"expression\":\"Thread.sleep(5000)\",\"timeoutSeconds\":1}".formatted(stop));
+
+            // ASSERT
+            JsonObject json = assertInstanceOf(JsonObject.class, result.structuredContent());
+            assertTrue(json.has("timedOut"), result.text());
+        }
+
+        @Test
+        void shouldRefuseAStopFromSuspend() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", ",\"breakpoints\":[]");
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+            JsonObject suspended = structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+            String stop = suspended.getAsJsonArray("stops").get(0).getAsJsonObject().get("id").getAsString();
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> evaluate(stop, "1 + 1"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("comes from a suspend"), failure.getMessage());
+        }
+
+        private String stopAt(String configuration, String path, int line) throws ToolFailure {
+            setLine(path, line, "");
+            LaunchRegistry.Entry entry = launch(configuration, "");
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+            return result.getAsJsonArray("stops").get(0).getAsJsonObject().get("id").getAsString();
+        }
+
+        private JsonObject evaluate(String stop, String expression) throws ToolFailure {
+            return structured(new EvaluateTool(environment()),
+                              "{\"stop\":\"%s\",\"expression\":\"%s\"}".formatted(stop, expression));
+        }
+    }
+
+    @Nested
+    class HotCodeReplace {
+
+        private final List<String> globalCalls = new ArrayList<>();
+
+        private final IJavaHotCodeReplaceListener spy = new IJavaHotCodeReplaceListener() {
+
+            @Override
+            public void hotCodeReplaceSucceeded(@Nullable IJavaDebugTarget target) {
+                HotCodeReplace.this.globalCalls.add("succeeded");
+            }
+
+            @Override
+            public void hotCodeReplaceFailed(@Nullable IJavaDebugTarget target, @Nullable DebugException exception) {
+                HotCodeReplace.this.globalCalls.add("failed");
+            }
+
+            @Override
+            public void obsoleteMethods(@Nullable IJavaDebugTarget target) {
+                HotCodeReplace.this.globalCalls.add("obsolete");
+            }
+        };
+
+        @Test
+        void shouldReportASupportedChangeAsReplaced() throws Exception {
+            // ARRANGE
+            LaunchRegistry.Entry entry = stoppedSwapper();
+
+            // ACT
+            JsonObject result = afterChange(entry, SWAPPER.replace("int value = 1;", "int value = 2;"));
+
+            // ASSERT
+            assertTrue(result.getAsJsonArray("hotCodeReplace").toString().contains("\"replaced\""), result.toString());
+        }
+
+        @Test
+        void shouldReportAnAddedFieldAsFailedWithoutTheGlobalListeners() throws Exception {
+            // ARRANGE
+            LaunchRegistry.Entry entry = stoppedSwapper();
+
+            // ACT
+            JsonObject result = afterChange(entry, SWAPPER.replace("public class Swapper {", "public class Swapper { static int added;"));
+
+            // ASSERT
+            assertTrue(result.getAsJsonArray("hotCodeReplace").toString().contains("\"failed\""), result.toString());
+            assertEquals(List.of(), this.globalCalls);
+        }
+
+        @Test
+        void shouldMarkTheFrameOfAClassThatWasNotReplacedAsStale() throws Exception {
+            // ARRANGE
+            LaunchRegistry.Entry entry = stoppedSwapper();
+            afterChange(entry, SWAPPER.replace("public class Swapper {", "public class Swapper { static int added;"));
+
+            // ACT
+            JsonObject result = structured(new GetStackTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+
+            // ASSERT
+            JsonObject top = result.getAsJsonArray("stops").get(0).getAsJsonObject().getAsJsonArray("frames").get(0).getAsJsonObject();
+            assertTrue(top.has("stale"), top.toString());
+        }
+
+        private LaunchRegistry.Entry stoppedSwapper() throws ToolFailure, InterruptedException {
+            JDIDebugModel.addHotCodeReplaceListener(this.spy);
+            setLine(SWAPPER_PATH, SWAPPER_RETURN_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Swapper", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "Swapper did not stop");
+            return entry;
+        }
+
+        /// Saves the source and builds, then reads the launch's stack until it carries a report.
+        /// Restores the source and ends the launch afterwards.
+        private JsonObject afterChange(LaunchRegistry.Entry entry, String source) throws Exception {
+            TestJavaProject app = DebugToolsTest.this.project;
+            assertNotNull(app);
+            AtomicReference<JsonObject> reported = new AtomicReference<>();
+            try {
+                app.write("app/Swapper.java", source);
+                app.project().build(IncrementalProjectBuilder.INCREMENTAL_BUILD, new NullProgressMonitor());
+
+                assertTrue(waitFor(() -> {
+                    try {
+                        JsonObject stack = structured(new GetStackTool(environment()),
+                                                      "{\"launch\":\"%s\"}".formatted(entry.id()));
+                        if (stack.has("hotCodeReplace")) {
+                            reported.set(stack);
+                            return true;
+                        }
+                        return false;
+                    }
+                    catch (ToolFailure e) {
+                        throw new IllegalStateException(e);
+                    }
+                }), "No hot code replace was reported");
+            }
+            finally {
+                JDIDebugModel.removeHotCodeReplaceListener(this.spy);
+            }
+
+            JsonObject result = reported.get();
+            assertNotNull(result);
+            return result;
+        }
+
+        @AfterEach
+        void restoreTheSource() throws CoreException {
+            for (ILaunch launch : DebugToolsTest.this.manager.getLaunches()) {
+                if (launch.isTerminated() == false) {
+                    launch.terminate();
+                }
+            }
+
+            TestJavaProject app = DebugToolsTest.this.project;
+            assertNotNull(app);
+            app.write("app/Swapper.java", SWAPPER);
+            app.project().build(IncrementalProjectBuilder.INCREMENTAL_BUILD, new NullProgressMonitor());
+        }
+    }
+
+    @Nested
     class UserLaunchRefusals {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "get_variables", "resume", "suspend", "set_breakpoint" })
+        @ValueSource(strings = { "evaluate", "get_variables", "resume", "suspend", "set_breakpoint" })
         void shouldRefuseAUserLaunchWithTheSettingOff(String tool) throws ToolFailure, CoreException, InterruptedException {
             // ARRANGE
             DebugToolsTest.this.settings.set(settings(true, true));
@@ -1445,6 +1801,7 @@ class DebugToolsTest {
                               String stop,
                               String launch) throws ToolFailure {
         return switch (tool) {
+            case "evaluate" -> call(new EvaluateTool(environment()), "{\"stop\":\"%s\",\"expression\":\"1\"}".formatted(stop));
             case "get_variables" -> call(new GetVariablesTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
             case "resume" -> call(new ResumeTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
             case "suspend" -> call(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(launch));
@@ -1468,7 +1825,8 @@ class DebugToolsTest {
                                            new GetStackTool(environment()),
                                            new SuspendTool(environment()),
                                            new GetVariablesTool(environment()),
-                                           new ResumeTool(environment()));
+                                           new ResumeTool(environment()),
+                                           new EvaluateTool(environment()));
 
             // ACT
             ToolRegistry registry = new ToolRegistry(tools, () -> EnumSet.complementOf(EnumSet.of(Tier.DEBUG)));
