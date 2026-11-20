@@ -27,6 +27,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
 import net.netzgut.eclipse.mcp.internal.protocol.Implementation;
 import net.netzgut.eclipse.mcp.internal.protocol.McpServer;
 import net.netzgut.eclipse.mcp.internal.settings.PathMapping;
@@ -59,6 +60,7 @@ class SecuritySuiteTest {
     void start() throws IOException {
         Environment environment = new Environment(this.settings::get, //
                                                   this.launches,
+                                                  Debugger.idle(this.launches),
                                                   "9.9.9");
         GetProblemsTool problems = new GetProblemsTool(environment);
         GetEditorContextTool editorContext = new GetEditorContextTool(environment);

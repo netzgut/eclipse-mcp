@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Attach;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
@@ -17,7 +18,7 @@ import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `terminate`: stops a launch. The agent may stop its own launches, and the user's only while the preference "The
-/// agent may stop launches I started" is on.
+/// agent may stop launches I started" is on. A launch that attached to a JVM is disconnected, so the JVM keeps running.
 @NullMarked
 public final class TerminateTool extends BaseTool {
 
@@ -27,7 +28,8 @@ public final class TerminateTool extends BaseTool {
     private static final String DESCRIPTION = "Stops a launch by its id from launch or list_launches, and waits up to "
                                               + Launches.TERMINATE_WAIT.toSeconds()
                                               + " seconds for it to end. Launches the user started can only "
-                                              + "be stopped when the user allowed it in Preferences > MCP Server.";
+                                              + "be stopped when the user allowed it in Preferences > MCP Server. A launch that attached to a JVM is "
+                                              + "disconnected instead, and the JVM keeps running.";
 
     private static final String INPUT_SCHEMA = """
                                                {"type": "object", "properties": {
@@ -38,6 +40,7 @@ public final class TerminateTool extends BaseTool {
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
                                {"type": "object", "properties": {"launch": {"type": "string"}, "terminated": {"type": "boolean"},
+                                "disconnected": {"type": "boolean", "description": "True when the launch was attached to a JVM, which keeps running"},
                                 "exitCode": {"type": "integer"}}, "required": ["launch", "terminated"]}
                                """)
                   .getAsJsonObject();
@@ -66,19 +69,27 @@ public final class TerminateTool extends BaseTool {
                                    + "\"The agent may stop launches I started\" in Preferences > MCP Server.").formatted(id));
         }
 
+        boolean attached = Attach.isAttached(entry.launch());
         boolean ended;
         try {
-            ended = Launches.terminate(entry.launch());
+            ended = attached ? Attach.disconnect(entry.launch()) : Launches.terminate(entry.launch());
         }
         catch (DebugException e) {
             throw new ToolFailure("Cannot stop %s: %s".formatted(id, e.getStatus().getMessage()));
         }
+
         if (ended == false) {
-            return new ToolResult("%s was asked to stop but is still running after %d seconds.".formatted(id,
-                                                                                                          Launches.TERMINATE_WAIT.toSeconds()),
-                                  json(entry),
+            long seconds = (attached ? Attach.DISCONNECT_WAIT : Launches.TERMINATE_WAIT).toSeconds();
+            return new ToolResult("%s was asked to stop but is still running after %d seconds.".formatted(id, seconds),
+                                  json(entry, attached),
                                   true);
         }
+
+        if (attached) {
+            return ToolResult.of("Disconnected %s from its JVM. The JVM resumes and keeps running.".formatted(id),
+                                 json(entry, true));
+        }
+
         return result(entry, "Stopped " + id);
     }
 
@@ -88,13 +99,17 @@ public final class TerminateTool extends BaseTool {
         if (exitCode != null) {
             full = full + " with exit code " + exitCode;
         }
-        return ToolResult.of(full + ".", json(entry));
+        return ToolResult.of(full + ".", json(entry, false));
     }
 
-    private static JsonObject json(LaunchRegistry.Entry entry) {
+    private static JsonObject json(LaunchRegistry.Entry entry, //
+                                   boolean disconnected) {
         JsonObject json = new JsonObject();
         json.addProperty("launch", entry.id());
         json.addProperty("terminated", entry.launch().isTerminated());
+        if (disconnected) {
+            json.addProperty("disconnected", true);
+        }
         Integer exitCode = entry.exitCode();
         if (exitCode != null) {
             json.addProperty("exitCode", exitCode);

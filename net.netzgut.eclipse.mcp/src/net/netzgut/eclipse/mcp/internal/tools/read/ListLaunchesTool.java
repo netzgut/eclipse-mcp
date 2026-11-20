@@ -5,12 +5,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
 
+import org.eclipse.debug.core.DebugException;
+import org.eclipse.debug.core.model.IStackFrame;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Stops;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
@@ -32,7 +37,8 @@ public final class ListLaunchesTool extends BaseTool {
            "required": ["label", "terminated"]}},
          "suspended": {"type": "boolean", "description": "A thread is stopped, such as at a breakpoint"},
          "suspendedThread": {"type": "string"},
-         "suspendedAt": {"type": "string", "description": "The top stack frame of the suspended thread"}""";
+         "suspendedAt": {"type": "string", "description": "The top stack frame of the suspended thread"},
+         "stop": {"type": "string", "description": "The first open stop, such as S7, when the agent may debug the launch"}""";
 
     private static final String NAME  = "list_launches";
     private static final String TITLE = "List Launches";
@@ -40,7 +46,8 @@ public final class ListLaunchesTool extends BaseTool {
     private static final String DESCRIPTION =
         "Lists the launches Eclipse knows, oldest first: id (such as L3, for read_console and terminate), "
                                               + "configuration, mode, whether the agent or the user started it, whether it ended, the exit code "
-                                              + "of each process, and whether a debug launch is suspended, such as at a breakpoint.";
+                                              + "of each process, and whether a debug launch is suspended, such as at a breakpoint. A suspended "
+                                              + "launch the agent may debug names its first stop, such as S7, for get_stack.";
 
     private static final String INPUT_SCHEMA =
         """
@@ -79,12 +86,13 @@ public final class ListLaunchesTool extends BaseTool {
 
         return ListResult.of(page, "launches") //
                          .summary("%d launches, %d running".formatted(entries.size(), running)) //
-                         .line(ListLaunchesTool::line) //
-                         .json(ListLaunchesTool::json) //
+                         .line(entry -> line(entry, this.environment)) //
+                         .json(entry -> json(entry, this.environment)) //
                          .build();
     }
 
-    static JsonObject json(LaunchRegistry.Entry entry) {
+    static JsonObject json(LaunchRegistry.Entry entry, //
+                           Environment environment) {
         JsonObject json = new JsonObject();
         json.addProperty("id", entry.id());
 
@@ -106,14 +114,16 @@ public final class ListLaunchesTool extends BaseTool {
             json.addProperty("removed", true);
         }
 
-        addState(json, entry);
+        addState(json, entry, environment);
 
         return json;
     }
 
-    /// Writes each process with its exit code, and the suspended thread of a debug launch.
+    /// Writes each process with its exit code, and the suspended thread of a debug launch with its stop when the agent
+    /// may debug it.
     static void addState(JsonObject json, //
-                         LaunchRegistry.Entry entry) {
+                         LaunchRegistry.Entry entry,
+                         Environment environment) {
         JsonArray processes = new JsonArray();
         for (LaunchRegistry.ProcessState process : entry.processes()) {
             JsonObject item = new JsonObject();
@@ -131,19 +141,69 @@ public final class ListLaunchesTool extends BaseTool {
 
         LaunchRegistry.Suspension suspension = entry.suspension();
         if (suspension != null) {
+            Stops.Stop stop = firstStop(entry, environment);
             json.addProperty("suspended", true);
-            json.addProperty("suspendedThread", suspension.thread());
-            json.addProperty("suspendedAt", suspension.location());
+            json.addProperty("suspendedThread", stop == null ? suspension.thread() : thread(stop));
+            json.addProperty("suspendedAt", stop == null ? suspension.location() : location(stop));
+            if (stop != null) {
+                json.addProperty("stop", stop.id());
+            }
+        }
+    }
+
+    /// The first open stop of a launch the agent may debug with the debug tier on, absent otherwise.
+    private static Stops.@Nullable Stop firstStop(LaunchRegistry.Entry entry, //
+                                                  Environment environment) {
+        Debugger debugger = environment.debugger();
+        if (environment.settings().get().tiers().contains(Tier.DEBUG) == false || debugger.mayDebug(entry) == false) {
+            return null;
+        }
+
+        debugger.stops().refresh(entry.launch());
+        List<Stops.Stop> stops = debugger.stops().of(entry.launch());
+        if (stops.isEmpty()) {
+            return null;
+        }
+
+        return stops.getFirst();
+    }
+
+    private static String thread(Stops.Stop stop) {
+        try {
+            return stop.thread().getName();
+        }
+        catch (DebugException _) {
+            return "(unknown thread)";
+        }
+    }
+
+    /// The top frame of the stop's thread as the Debug view shows it, such as `App.run() line: 12`.
+    private static String location(Stops.Stop stop) {
+        try {
+            IStackFrame frame = stop.thread().getTopStackFrame();
+            return frame == null ? "unknown location" : frame.getName();
+        }
+        catch (DebugException _) {
+            return "unknown location";
         }
     }
 
     /// The state for a text line: suspended where, and the exit codes when there are several processes.
-    static String stateText(LaunchRegistry.Entry entry) {
+    static String stateText(LaunchRegistry.Entry entry, //
+                            Environment environment) {
         List<String> parts = new ArrayList<>();
         LaunchRegistry.Suspension suspension = entry.suspension();
         if (suspension != null) {
-            parts.add("suspended: thread %s at %s; the user resumes it in Eclipse".formatted(suspension.thread(),
-                                                                                             suspension.location()));
+            Stops.Stop stop = firstStop(entry, environment);
+            if (stop == null) {
+                parts.add("suspended: thread %s at %s; the user resumes it in Eclipse".formatted(suspension.thread(),
+                                                                                                 suspension.location()));
+            }
+            else {
+                parts.add("stopped as %s: thread %s at %s; get_stack shows it".formatted(stop.id(),
+                                                                                         thread(stop),
+                                                                                         location(stop)));
+            }
         }
 
         List<LaunchRegistry.ProcessState> processes = entry.processes();
@@ -161,7 +221,8 @@ public final class ListLaunchesTool extends BaseTool {
         return String.join(", ", parts);
     }
 
-    private static String line(LaunchRegistry.Entry entry) {
+    private static String line(LaunchRegistry.Entry entry, //
+                               Environment environment) {
         String configuration = entry.configurationName();
         if (configuration == null) {
             configuration = "(no configuration)";
@@ -180,7 +241,7 @@ public final class ListLaunchesTool extends BaseTool {
             state = state + ", removed from Eclipse, console still readable";
         }
 
-        String more = stateText(entry);
+        String more = stateText(entry, environment);
         if (more.isEmpty() == false) {
             state = state + ", " + more;
         }

@@ -43,6 +43,7 @@ import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.Edits;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
 import net.netzgut.eclipse.mcp.internal.protocol.RequestMeta;
@@ -137,7 +138,7 @@ class EditToolsTest {
 
     private final LaunchRegistry      launches    = LaunchRegistry.start(DebugPlugin.getDefault().getLaunchManager());
     private final Environment         environment =
-        new Environment(() -> Settings.defaults("ws"), this.launches, "9.9.9");
+        new Environment(() -> Settings.defaults("ws"), this.launches, Debugger.idle(this.launches), "9.9.9");
     private @Nullable TestJavaProject project;
 
     @BeforeEach

@@ -28,6 +28,7 @@ import net.netzgut.eclipse.mcp.internal.eclipse.LaunchGroups;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
 import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Attach;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.RunOptions;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
@@ -36,6 +37,7 @@ import net.netzgut.eclipse.mcp.internal.settings.Tier;
 import net.netzgut.eclipse.mcp.internal.tools.Arguments;
 import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.Globs;
+import net.netzgut.eclipse.mcp.internal.tools.debug.RunOptionArguments;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `launch`: starts a launch configuration on the allowlist and returns its launch id at once.
@@ -57,17 +59,21 @@ public final class LaunchTool extends BaseTool {
         "Starts a run configuration from list_launch_configs and returns its launch id, such as L4, at once. "
                                               + "read_console follows its output, terminate stops it. Only configurations on the launch allowlist "
                                               + "(Preferences > MCP Server) may be started. restart stops this configuration's running launches "
-                                              + "that the agent started first. Refused while the project has compile errors. In debug mode the "
-                                              + "user's breakpoints apply, and a launch may stop at one until the user resumes it.";
+                                              + "that the agent started first. Refused while the project has compile errors. Debug mode needs the debug "
+                                              + "tier. In debug mode every agent breakpoint applies, or those named in breakpoints; the user's "
+                                              + "breakpoints apply only with userBreakpoints. Eclipse's suspend on uncaught exceptions applies as its "
+                                              + "preferences say. A Remote Java Application configuration may attach to "
+                                              + "localhost or 127.0.0.1 only.";
 
     private static final String INPUT_SCHEMA =
         """
         {"type": "object", "properties": {
            "configuration": {"type": "string", "description": "Name of the launch configuration"},
            "mode": {"type": "string", "enum": ["run", "debug"], "description": "Default run"},
-           "restart": {"type": "boolean", "description": "Stop the agent's running launches of it first; default false"}},
+           "restart": {"type": "boolean", "description": "Stop the agent's running launches of it first; default false"},
+           %s},
          "required": ["configuration"], "additionalProperties": false}
-        """;
+        """.formatted(RunOptionArguments.SCHEMA_PROPERTIES);
 
     private static final JsonObject OUTPUT_SCHEMA =
         JsonParser.parseString("""
@@ -96,6 +102,20 @@ public final class LaunchTool extends BaseTool {
         }
 
         String launchMode = mode;
+        boolean debug = ILaunchManager.DEBUG_MODE.equals(launchMode);
+        if (debug && this.environment.settings().get().tiers().contains(Tier.DEBUG) == false) {
+            throw new ToolFailure("Debug mode needs the debug tier. The user can switch it on in Preferences > MCP "
+                                  + "Server.");
+        }
+
+        RunOptions options = RunOptions.DEFAULT;
+        if (debug) {
+            options = RunOptionArguments.parse(arguments, this.environment.debugger().breakpoints());
+        }
+        else if (arguments.has("breakpoints") || arguments.has("userBreakpoints")) {
+            throw new ToolFailure("breakpoints and userBreakpoints apply in debug mode only.");
+        }
+
         List<String> allowlist = this.environment.settings().get().launchAllowlist();
         if (Globs.anyMatches(allowlist, name) == false) {
             throw new ToolFailure(("%s is not on the launch allowlist. The user can add it in Preferences > MCP "
@@ -122,6 +142,11 @@ public final class LaunchTool extends BaseTool {
 
             for (String member : members) {
                 ILaunchConfiguration memberConfiguration = configuration(member);
+                String refusal = Attach.refusal(memberConfiguration);
+                if (refusal != null) {
+                    throw new ToolFailure(refusal);
+                }
+
                 IProject project = project(memberConfiguration);
                 if (project != null) {
                     Freshness.ensure(List.of(project), this.environment.build(), Jobs.monitor(context, deadline));
@@ -138,6 +163,7 @@ public final class LaunchTool extends BaseTool {
             synchronized (lock) {
                 return start(name,
                              launchMode,
+                             options,
                              configuration,
                              members,
                              stopAgentLaunches(configuration),
@@ -145,11 +171,12 @@ public final class LaunchTool extends BaseTool {
                              deadline);
             }
         }
-        return start(name, launchMode, configuration, members, List.of(), context, deadline);
+        return start(name, launchMode, options, configuration, members, List.of(), context, deadline);
     }
 
     private ToolResult start(String name,
                              String mode,
+                             RunOptions options,
                              ILaunchConfiguration configuration,
                              Set<String> members,
                              List<String> stopped,
@@ -158,7 +185,7 @@ public final class LaunchTool extends BaseTool {
         Set<ILaunch> before = Set.of(DebugPlugin.getDefault().getLaunchManager().getLaunches());
         List<Runnable> announcements = new ArrayList<>();
         for (String member : members) {
-            announcements.add(this.environment.launches().expectAgent(member, RunOptions.DEFAULT));
+            announcements.add(this.environment.launches().expectAgent(member, options));
         }
 
         Jobs.Outcome<ILaunch> outcome;
@@ -232,7 +259,7 @@ public final class LaunchTool extends BaseTool {
                                                                                                           entry.id())
                               + "its output.");
         if (ILaunchManager.DEBUG_MODE.equals(mode)) {
-            text.append(" The user's breakpoints apply; list_launches says when the launch is suspended at one.");
+            text.append(" Breakpoints apply as passed; list_launches says when the launch is suspended.");
         }
 
         if (stopped.isEmpty() == false) {
@@ -304,7 +331,9 @@ public final class LaunchTool extends BaseTool {
             boolean same = configuration.getName().equals(entry.configurationName());
             if (same && entry.origin() == LaunchRegistry.Origin.AGENT && entry.launch().isTerminated() == false) {
                 try {
-                    if (Launches.terminate(entry.launch()) == false) {
+                    ILaunch launch = entry.launch();
+                    boolean ended = Attach.isAttached(launch) ? Attach.disconnect(launch) : Launches.terminate(launch);
+                    if (ended == false) {
                         throw new ToolFailure("%s did not stop within %d seconds, so %s was not started again.".formatted(entry.id(),
                                                                                                                           Launches.TERMINATE_WAIT.toSeconds(),
                                                                                                                           configuration.getName()));

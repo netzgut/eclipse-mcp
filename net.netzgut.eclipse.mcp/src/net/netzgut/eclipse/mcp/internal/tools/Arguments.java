@@ -118,6 +118,11 @@ public final class Arguments {
         return List.of();
     }
 
+    /// Whether the call passed a value for `name`. An empty array counts as passed.
+    public boolean has(String name) {
+        return present(name) != null;
+    }
+
     private @Nullable JsonElement present(String name) {
         JsonElement value = this.values.get(name);
         if (value == null || value.isJsonNull()) {

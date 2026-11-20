@@ -28,6 +28,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
 import net.netzgut.eclipse.mcp.internal.protocol.RequestMeta;
@@ -202,7 +203,7 @@ class JdtToolsTest {
         LaunchRegistry registry = LaunchRegistry.start(DebugPlugin.getDefault().getLaunchManager());
         this.launches = registry;
         AtomicReference<Settings> settings = new AtomicReference<>(Settings.defaults("ws"));
-        this.environment = new Environment(settings::get, registry, "9.9.9");
+        this.environment = new Environment(settings::get, registry, Debugger.idle(registry), "9.9.9");
     }
 
     @AfterAll

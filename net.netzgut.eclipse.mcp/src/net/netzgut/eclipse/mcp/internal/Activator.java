@@ -5,10 +5,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.Status;
+import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.equinox.security.storage.SecurePreferencesFactory;
@@ -21,6 +24,8 @@ import net.netzgut.eclipse.mcp.internal.activity.ActivityLog;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
 import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.AgentBreakpoints;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
 import net.netzgut.eclipse.mcp.internal.protocol.Implementation;
 import net.netzgut.eclipse.mcp.internal.protocol.McpServer;
 import net.netzgut.eclipse.mcp.internal.settings.SecureTokenSource;
@@ -31,8 +36,16 @@ import net.netzgut.eclipse.mcp.internal.tools.TierResources;
 import net.netzgut.eclipse.mcp.internal.tools.TierTool;
 import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
 import net.netzgut.eclipse.mcp.internal.tools.WithUnsavedFiles;
+import net.netzgut.eclipse.mcp.internal.tools.debug.GetStackTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.GetVariablesTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.ListBreakpointsTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.RemoveBreakpointTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.ResumeTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.SetBreakpointTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.SuspendTool;
 import net.netzgut.eclipse.mcp.internal.tools.edit.OpenInEditorTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.BuildTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.GetTestResultsTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.LaunchTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.RunTestsTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.SyncGradleTool;
@@ -76,11 +89,13 @@ public class Activator implements BundleActivator {
 
     private static volatile @Nullable Activator instance;
 
-    private @Nullable ServerController controller;
-    private @Nullable SettingsStore    settingsStore;
-    private @Nullable LaunchRegistry   launchRegistry;
-    private final ActivityLog          activityLog = new ActivityLog();
-    private String                     version     = "0.0.0";
+    private @Nullable ServerController              controller;
+    private @Nullable SettingsStore                 settingsStore;
+    private @Nullable LaunchRegistry                launchRegistry;
+    private @Nullable Debugger                      debugger;
+    private final ActivityLog                       activityLog = new ActivityLog();
+    private final Consumer<ServerController.Status> cleanup     = this::cleanUpAfterStop;
+    private String                                  version     = "0.0.0";
 
     /// The parameters of framework callbacks are `@Nullable`: the unannotated OSGi API promises nothing.
     @Override
@@ -98,7 +113,14 @@ public class Activator implements BundleActivator {
     public void stop(@Nullable BundleContext context) {
         ServerController running = this.controller;
         if (running != null) {
+            // Eclipse ends every launch on exit, and the agent breakpoints are not saved
+            running.removeListener(this.cleanup);
             running.stop();
+        }
+
+        Debugger debugging = this.debugger;
+        if (debugging != null) {
+            debugging.stop();
         }
 
         LaunchRegistry launches = this.launchRegistry;
@@ -154,6 +176,7 @@ public class Activator implements BundleActivator {
                                                         workspacePath,
                                                         this::server,
                                                         error -> logError("MCP server error", error));
+        created.addListener(this.cleanup);
         this.controller = created;
 
         return created;
@@ -176,6 +199,7 @@ public class Activator implements BundleActivator {
     private McpServer server(Settings settings) {
         Environment environment = new Environment(() -> settingsInstance().load(), //
                                                   launchRegistryInstance(),
+                                                  debuggerInstance(),
                                                   this.version);
 
         GetEditorContextTool editorContext = new GetEditorContextTool(environment);
@@ -208,11 +232,19 @@ public class Activator implements BundleActivator {
         all.add(new LaunchTool(environment));
         all.add(new TerminateTool(environment));
         all.add(new RunTestsTool(environment));
+        all.add(new GetTestResultsTool(environment));
         all.add(new RenameSymbolTool(environment));
         all.add(new OrganizeImportsTool(environment));
         all.add(new FormatCodeTool(environment));
         all.add(new ApplyQuickFixTool(environment));
         all.add(new OpenInEditorTool(environment));
+        all.add(new SetBreakpointTool(environment));
+        all.add(new RemoveBreakpointTool(environment));
+        all.add(new ListBreakpointsTool(environment));
+        all.add(new GetStackTool(environment));
+        all.add(new SuspendTool(environment));
+        all.add(new GetVariablesTool(environment));
+        all.add(new ResumeTool(environment));
 
         Supplier<List<String>> unsaved = () -> {
             PathContext paths = environment.paths();
@@ -248,6 +280,46 @@ public class Activator implements BundleActivator {
         LaunchRegistry created = LaunchRegistry.start(DebugPlugin.getDefault().getLaunchManager());
         this.launchRegistry = created;
         return created;
+    }
+
+    /// The debug support, started with the registry it depends on. A change of the setting for the user's launches
+    /// installs or removes the agent breakpoints in them at once.
+    private synchronized Debugger debuggerInstance() {
+        Debugger existing = this.debugger;
+        if (existing != null) {
+            return existing;
+        }
+
+        SettingsStore store = settingsInstance();
+        Debugger created = new Debugger(launchRegistryInstance(),
+                                        AgentBreakpoints.forWorkspace(),
+                                        () -> store.load().agentMayDebugUserLaunches());
+        created.start();
+        store.onUserLaunchDebuggingChanged(created::userLaunchesSettingChanged);
+        this.debugger = created;
+        return created;
+    }
+
+    /// Ends what the agent left behind once the server no longer serves, in a job: terminating a launch can take
+    /// seconds, and the user may have stopped the server from the UI thread.
+    private void cleanUpAfterStop(ServerController.Status status) {
+        Debugger debugging;
+        synchronized (this) {
+            debugging = this.debugger;
+        }
+
+        if (debugging == null || status instanceof ServerController.Status.Running) {
+            return;
+        }
+
+        // Noted now, so a server that starts again before the job runs keeps what its agent does
+        Debugger.Leftovers leftovers = debugging.leftovers();
+        Job job = Job.create("Clean up after the MCP server stopped", _ -> {
+            debugging.cleanUp(leftovers, error -> logError("Cannot clean up after the MCP server stopped", error));
+            return Status.OK_STATUS;
+        });
+        job.setSystem(true);
+        job.schedule();
     }
 
     private static File workspaceFolder() {

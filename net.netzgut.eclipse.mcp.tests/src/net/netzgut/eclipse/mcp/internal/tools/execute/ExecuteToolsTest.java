@@ -49,6 +49,7 @@ import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchGroups;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
 import net.netzgut.eclipse.mcp.internal.protocol.RequestMeta;
@@ -255,7 +256,7 @@ class ExecuteToolsTest {
 
         LaunchRegistry registry = LaunchRegistry.start(this.manager);
         this.launches = registry;
-        this.environment = new Environment(this.settings::get, registry, "9.9.9");
+        this.environment = new Environment(this.settings::get, registry, Debugger.idle(registry), "9.9.9");
     }
 
     @AfterEach

@@ -179,6 +179,9 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
     /// Guarded by itself. It takes no other lock, so it is safe inside the map's compute.
     private final List<Expected> expected = new ArrayList<>();
 
+    /// The test runs of `run_tests`, by launch, while their launch is known.
+    private final Map<ILaunch, JUnitRuns.Live> testRuns = new ConcurrentHashMap<>();
+
     private LaunchRegistry(ILaunchManager manager, //
                            Clock clock) {
         this.manager = manager;
@@ -339,6 +342,53 @@ public final class LaunchRegistry implements ILaunchesListener2, IDebugEventSetL
         list.addAll(removedEntries());
         list.sort(Comparator.comparingInt(Entry::number));
         return list;
+    }
+
+    /// The entry of a launch Eclipse lists. Absent when the registry does not know it.
+    public @Nullable Entry entry(ILaunch launch) {
+        return this.entries.get(launch);
+    }
+
+    /// Keeps a test run under its launch, so its results stay readable after the call that started it.
+    public void attachTestRun(JUnitRuns.Live run) {
+        ILaunch launch = run.launch();
+        if (launch != null) {
+            this.testRuns.put(launch, run);
+        }
+
+        pruneTestRuns();
+    }
+
+    /// The test run of a launch, absent for a launch `run_tests` did not start. A run that is over stops listening
+    /// to JUnit.
+    public JUnitRuns.@Nullable Live testRun(ILaunch launch) {
+        pruneTestRuns();
+        JUnitRuns.Live run = this.testRuns.get(launch);
+        if (run != null && run.isOver()) {
+            run.close();
+        }
+
+        return run;
+    }
+
+    /// Drops the test runs whose launch the registry no longer knows. A run that is over stops listening to JUnit, and
+    /// its results stay.
+    private void pruneTestRuns() {
+        List<ILaunch> known = entries().stream() //
+                                       .map(Entry::launch) //
+                                       .toList();
+        this.testRuns.entrySet() //
+                     .removeIf(run -> {
+                         if (known.contains(run.getKey())) {
+                             if (run.getValue().isOver()) {
+                                 run.getValue().close();
+                             }
+                             return false;
+                         }
+
+                         run.getValue().close();
+                         return true;
+                     });
     }
 
     /// The launch with an id such as `L3`. Absent when unknown, or removed and no longer kept.

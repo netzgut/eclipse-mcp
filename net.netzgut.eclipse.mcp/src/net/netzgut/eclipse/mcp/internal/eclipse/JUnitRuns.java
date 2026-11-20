@@ -5,10 +5,11 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.debug.core.DebugException;
@@ -99,8 +100,8 @@ public final class JUnitRuns {
                                                                    "at java.base/java.lang.reflect.");
     private static final Pattern       VERSION           = Pattern.compile("(?:^|[-_])(\\d+)\\.\\d+");
     private static final int           MAX_TRACE_LINES   = 25;
-    private static final long          POLL_MILLIS       = 100;
-    private static final long          AFTER_EXIT_MILLIS = 3000;
+    private static final long          POLL_MILLIS       = 100L;
+    private static final long          AFTER_EXIT_MILLIS = 3_000L;
     private static final AtomicInteger RUNS              = new AtomicInteger();
 
     /// The JDT test kind of a project: JUnit 6 or 5, from the JUnit types on its build path.
@@ -226,71 +227,150 @@ public final class JUnitRuns {
         return declaring != null && declaring.getTypeParameter(name).exists();
     }
 
-    /// Launches the configuration and waits until JUnit reports the end, the test VM is gone, or the monitor is
-    /// cancelled. A cancelled run is terminated and returns the tests that finished so far.
+    /// A test run while it runs. It collects each finished test until JUnit reports the end of the run, so its results
+    /// can be read after the call that started it returned, such as a debug run that stopped at a breakpoint.
     ///
-    /// @param started called with the launch as soon as it exists
-    public static Run run(ILaunchConfigurationWorkingCopy configuration,
-                          IProgressMonitor monitor,
-                          Consumer<ILaunch> started) throws CoreException {
-        String name = configuration.getName();
-        List<TestCase> tests = new CopyOnWriteArrayList<>();
-        AtomicBoolean finished = new AtomicBoolean();
-        TestRunListener listener = new TestRunListener() {
+    /// Its listener stays registered with JUnit until [#close].
+    public static final class Live {
 
-            @Override
-            public void testCaseFinished(@Nullable ITestCaseElement element) {
-                if (element != null && name.equals(element.getTestRunSession().getTestRunName())) {
-                    tests.add(testCase(element));
+        private final String               name;
+        private final String               label;
+        private final IProject             project;
+        private final List<TestCase>       tests     = new CopyOnWriteArrayList<>();
+        private final AtomicBoolean        finished  = new AtomicBoolean();
+        private final TestRunListener      listener;
+        private volatile @Nullable ILaunch launch;
+        private volatile long              exitedAt;
+        private volatile boolean           listening = true;
+
+        private Live(String name, //
+                     String label,
+                     IProject project) {
+            this.name = name;
+            this.label = label;
+            this.project = project;
+            this.listener = new TestRunListener() {
+
+                @Override
+                public void testCaseFinished(@Nullable ITestCaseElement element) {
+                    if (element != null && Live.this.name.equals(element.getTestRunSession().getTestRunName())) {
+                        Live.this.tests.add(testCase(element));
+                    }
                 }
+
+                @Override
+                public void sessionFinished(@Nullable ITestRunSession session) {
+                    if (session != null && Live.this.name.equals(session.getTestRunName())) {
+                        Live.this.tests.addAll(classFailures(session));
+                        Live.this.finished.set(true);
+                    }
+                }
+            };
+        }
+
+        /// What was run, such as `FooTest#testBar`.
+        public String label() {
+            return this.label;
+        }
+
+        public IProject project() {
+            return this.project;
+        }
+
+        /// The launch of the run, absent until it started.
+        public @Nullable ILaunch launch() {
+            return this.launch;
+        }
+
+        /// The tests that finished so far.
+        public Run snapshot() {
+            ILaunch started = this.launch;
+            if (started == null) {
+                throw new IllegalStateException("The run has not started");
             }
 
-            @Override
-            public void sessionFinished(@Nullable ITestRunSession session) {
-                if (session != null && name.equals(session.getTestRunName())) {
-                    tests.addAll(classFailures(session));
-                    finished.set(true);
-                }
+            return new Run(new ArrayList<>(this.tests), this.finished.get(), started);
+        }
+
+        /// Whether no more results will come: JUnit reported the end, or the test VM ended a while ago.
+        public boolean isOver() {
+            if (this.finished.get()) {
+                return true;
             }
-        };
 
-        JUnitCore.addTestRunListener(listener);
+            ILaunch started = this.launch;
+            if (started == null || started.isTerminated() == false) {
+                return false;
+            }
 
+            long now = System.nanoTime();
+            if (this.exitedAt == 0) {
+                this.exitedAt = now;
+                return false;
+            }
+
+            return now - this.exitedAt > AFTER_EXIT_MILLIS * 1_000_000;
+        }
+
+        /// Stops collecting. The results so far stay readable.
+        public void close() {
+            JUnitCore.removeTestRunListener(this.listener);
+            this.listening = false;
+        }
+
+        /// Whether the run still collects results from JUnit.
+        public boolean isListening() {
+            return this.listening;
+        }
+    }
+
+    /// Starts a test run in a launch mode such as `debug` and returns at once.
+    ///
+    /// @param label what is run, for the results
+    public static Live start(ILaunchConfigurationWorkingCopy configuration,
+                             String mode,
+                             String label,
+                             IProject project,
+                             IProgressMonitor monitor) throws CoreException {
+        Live live = new Live(configuration.getName(), label, project);
+        JUnitCore.addTestRunListener(live.listener);
         try {
-            ILaunch launch = configuration.launch(ILaunchManager.RUN_MODE, monitor, false, true);
-            started.accept(launch);
-            long exitedAt = 0;
-            while (finished.get() == false) {
-                if (monitor.isCanceled()) {
-                    stop(launch);
-                    break;
-                }
+            live.launch = configuration.launch(mode, monitor, false, true);
+            return live;
+        }
+        catch (CoreException | RuntimeException e) {
+            live.close();
+            throw e;
+        }
+    }
 
-                if (launch.isTerminated()) {
-                    long now = System.nanoTime();
-                    if (exitedAt == 0) {
-                        exitedAt = now;
-                    }
-                    else if (now - exitedAt > AFTER_EXIT_MILLIS * 1_000_000) {
-                        break;
-                    }
-                }
-
-                try {
-                    Thread.sleep(POLL_MILLIS);
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+    /// Waits until the run is over, `until` says so, or the monitor is cancelled, and returns the tests that finished
+    /// so far.
+    ///
+    /// @param stopOnCancel whether a cancelled wait terminates the run
+    public static Run await(Live live, IProgressMonitor monitor, BooleanSupplier until, boolean stopOnCancel) {
+        ILaunch launch = live.snapshot().launch();
+        while (live.isOver() == false && until.getAsBoolean() == false) {
+            if (monitor.isCanceled()) {
+                if (stopOnCancel) {
                     stop(launch);
-                    break;
                 }
+                break;
             }
 
-            return new Run(new ArrayList<>(tests), finished.get(), launch);
+            try {
+                Thread.sleep(POLL_MILLIS);
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                if (stopOnCancel) {
+                    stop(launch);
+                }
+                break;
+            }
         }
-        finally {
-            JUnitCore.removeTestRunListener(listener);
-        }
+
+        return live.snapshot();
     }
 
     /// The failures JUnit reported on test classes themselves, such as an exception in `@BeforeAll`. Their tests never
@@ -319,7 +399,7 @@ public final class JUnitRuns {
         try {
             launch.terminate();
         }
-        catch (DebugException e) {
+        catch (DebugException _) {
             // The run is reported as unfinished either way
         }
     }

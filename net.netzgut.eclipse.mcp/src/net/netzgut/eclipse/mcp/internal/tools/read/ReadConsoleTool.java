@@ -93,7 +93,7 @@ public final class ReadConsoleTool extends BaseTool {
         if (exitCode != null) {
             json.addProperty("exitCode", exitCode);
         }
-        ListLaunchesTool.addState(json, entry);
+        ListLaunchesTool.addState(json, entry, this.environment);
 
         List<String> status = new ArrayList<>();
         if (slice.lostBefore()) {
@@ -119,7 +119,7 @@ public final class ReadConsoleTool extends BaseTool {
             status.add("running");
         }
 
-        String state = ListLaunchesTool.stateText(entry);
+        String state = ListLaunchesTool.stateText(entry, this.environment);
         if (state.isEmpty() == false) {
             status.add(state);
         }

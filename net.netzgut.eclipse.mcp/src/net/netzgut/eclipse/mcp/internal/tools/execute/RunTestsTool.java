@@ -6,11 +6,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
+import org.eclipse.debug.core.DebugException;
+import org.eclipse.debug.core.ILaunch;
 import org.eclipse.debug.core.ILaunchConfigurationWorkingCopy;
+import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
@@ -23,6 +27,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.Freshness;
@@ -33,6 +38,7 @@ import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
 import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
 import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.RunOptions;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Stops;
 import net.netzgut.eclipse.mcp.internal.eclipse.jdt.SourceLines;
 import net.netzgut.eclipse.mcp.internal.eclipse.jdt.SymbolResolver;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
@@ -44,6 +50,8 @@ import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.ListResult;
 import net.netzgut.eclipse.mcp.internal.tools.Page;
 import net.netzgut.eclipse.mcp.internal.tools.SymbolAddress;
+import net.netzgut.eclipse.mcp.internal.tools.debug.RunOptionArguments;
+import net.netzgut.eclipse.mcp.internal.tools.debug.StopJson;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 
 /// `run_tests`: runs JUnit tests of a class, a method, a package, a source folder or a project, and waits for the
@@ -67,7 +75,9 @@ public final class RunTestsTool extends BaseTool {
                                               + "and errors are listed in full, also failures of a class itself; passed and skipped tests beyond "
                                               + LISTED_OTHERS
                                               + " are counted only. Refused while the project has compile errors. The run also "
-                                              + "shows in the JUnit view.";
+                                              + "shows in the JUnit view. debug runs the tests in debug mode and needs the debug tier: the call also "
+                                              + "returns at the first stop, with the stop and the launch id; resume continues, and get_test_results "
+                                              + "reads the results later. In debug mode timeoutSeconds ends the call, not the run.";
 
     private static final String INPUT_SCHEMA =
         """
@@ -75,9 +85,11 @@ public final class RunTestsTool extends BaseTool {
            "symbol": {"type": "string", "description": "Test class or method, such as com.x.FooTest or com.x.FooTest#testBar"},
            "path": {"type": "string", "description": "Test file, package folder, source folder or project; absolute client path or /project/... path"},
            "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 1800,
-                              "description": "Stop the run after this long and return what finished; default 300"}},
+                              "description": "Stop the run after this long and return what finished; default 300. In debug mode only the call ends"},
+           "debug": {"type": "boolean", "description": "Run in debug mode; default false"},
+           %s},
          "additionalProperties": false}
-        """;
+        """.formatted(RunOptionArguments.SCHEMA_PROPERTIES);
 
     private static final JsonObject OUTPUT_SCHEMA = outputSchema();
 
@@ -88,7 +100,8 @@ public final class RunTestsTool extends BaseTool {
         this.environment = environment;
     }
 
-    private static JsonObject outputSchema() {
+    /// The output schema, shared with `get_test_results`.
+    static JsonObject outputSchema() {
         JsonObject schema =
             ListResult.outputSchema("tests",
                                     """
@@ -104,6 +117,7 @@ public final class RunTestsTool extends BaseTool {
 
         properties.add("launch", typed("string"));
         properties.add("finished", typed("boolean"));
+        properties.add("stop", JsonParser.parseString(StopJson.STOP_SCHEMA));
 
         return schema;
     }
@@ -111,6 +125,21 @@ public final class RunTestsTool extends BaseTool {
     @Override
     protected ToolResult run(Arguments arguments, //
                              CallContext context) throws ToolFailure {
+        // Checked before the build, which can take minutes
+        boolean debug = arguments.bool("debug", false);
+        RunOptions options = RunOptions.DEFAULT;
+        if (debug) {
+            if (this.environment.settings().get().tiers().contains(Tier.DEBUG) == false) {
+                throw new ToolFailure("debug needs the debug tier. The user can switch it on in Preferences > MCP "
+                                      + "Server.");
+            }
+
+            options = RunOptionArguments.parse(arguments, this.environment.debugger().breakpoints());
+        }
+        else if (arguments.has("breakpoints") || arguments.has("userBreakpoints")) {
+            throw new ToolFailure("breakpoints and userBreakpoints apply with debug only.");
+        }
+
         PathContext paths = this.environment.paths();
         Jobs.Deadline deadline = Jobs.deadline(arguments.optionalInteger("timeoutSeconds"));
         JUnitRuns.Target target;
@@ -132,16 +161,28 @@ public final class RunTestsTool extends BaseTool {
 
         AtomicReference<LaunchRegistry.@Nullable Entry> entry = new AtomicReference<>();
         LaunchRegistry launches = this.environment.launches();
-        Runnable withdraw = launches.expectAgent(configuration.getName(), RunOptions.DEFAULT);
+        Stops stops = this.environment.debugger().stops();
+        String mode = debug ? ILaunchManager.DEBUG_MODE : ILaunchManager.RUN_MODE;
+        IProject project = target.project().getProject();
+        Runnable withdraw = launches.expectAgent(configuration.getName(), options);
         Jobs.Outcome<JUnitRuns.Run> outcome;
         try {
-            outcome = Jobs.run("Tests " + target.label(),
-                               null,
-                               context,
-                               deadline,
-                               monitor -> JUnitRuns.run(configuration, //
-                                                        monitor,
-                                                        launch -> entry.set(launches.markAgent(launch))));
+            outcome = Jobs.run("Tests " + target.label(), null, context, deadline, monitor -> {
+                JUnitRuns.Live live = JUnitRuns.start(configuration, mode, target.label(), project, monitor);
+                ILaunch launch = live.snapshot().launch();
+                entry.set(launches.markAgent(launch));
+                launches.attachTestRun(live);
+                if (debug) {
+                    return JUnitRuns.await(live, monitor, () -> stops.of(launch).isEmpty() == false, false);
+                }
+
+                try {
+                    return JUnitRuns.await(live, monitor, () -> false, true);
+                }
+                finally {
+                    live.close();
+                }
+            });
         }
         catch (ToolFailure | RuntimeException e) {
             withdraw.run();
@@ -159,16 +200,27 @@ public final class RunTestsTool extends BaseTool {
             return ToolResult.error("The test run of %s was stopped.".formatted(target.label()));
         }
 
-        return result(target, //
-                      run,
-                      entry.get(),
-                      outcome instanceof Jobs.Outcome.TimedOut);
+        boolean timedOut = outcome instanceof Jobs.Outcome.TimedOut;
+        Stops.Stop stop = null;
+        if (debug && stops.of(run.launch()).isEmpty() == false) {
+            stop = stops.of(run.launch()).getFirst();
+        }
+
+        return result(target.label(), project, run, entry.get(), timedOut, debug, stop, this.environment);
     }
 
-    private ToolResult result(JUnitRuns.Target target,
-                              JUnitRuns.Run run,
-                              LaunchRegistry.@Nullable Entry entry,
-                              boolean timedOut) {
+    /// The results of a run, shared with `get_test_results`.
+    ///
+    /// @param debug whether a timeout left the run going rather than stopping it
+    /// @param stop the first stop of a debug run, absent when it did not stop
+    static ToolResult result(String label,
+                             IProject project,
+                             JUnitRuns.Run run,
+                             LaunchRegistry.@Nullable Entry entry,
+                             boolean timedOut,
+                             boolean debug,
+                             Stops.@Nullable Stop stop,
+                             Environment environment) {
         List<JUnitRuns.TestCase> tests = new ArrayList<>(run.tests());
         tests.sort(Comparator.comparing(JUnitRuns.TestCase::outcome) //
                              .thenComparing(JUnitRuns.TestCase::className) //
@@ -183,7 +235,7 @@ public final class RunTestsTool extends BaseTool {
         String summary =
             String.format(Locale.ROOT,
                           "%s: %d tests, %d passed, %d failed, %d errors, %d skipped, " + "%.1f s test time.",
-                          target.label(),
+                          label,
                           tests.size(),
                           passed,
                           failed,
@@ -219,9 +271,32 @@ public final class RunTestsTool extends BaseTool {
             result.extra("launch", new JsonPrimitive(launchId));
         }
 
-        if (timedOut) {
+        if (stop != null) {
+            StringBuilder text = new StringBuilder();
+            try {
+                StopJson.Rendered rendered = StopJson.render(stop, environment.paths(), environment.debugger());
+                result.extra("stop", StopJson.json(rendered));
+                text.append(StopJson.text(rendered));
+            }
+            catch (DebugException _) {
+                text.append(stop.id());
+            }
+
+            result.note(("The run stopped: %s. The list holds the tests that finished before. resume continues, "
+                         + "and get_test_results with launch %s reads the results once the run has ended.").formatted(text,
+                                                                                                                      launchId));
+        }
+        else if (timedOut && debug) {
+            result.note(("The time ran out, and the run goes on. The list holds the tests that finished so far. "
+                         + "get_test_results with launch %s waits for the rest; terminate ends the run.").formatted(launchId));
+        }
+        else if (timedOut) {
             result.note("The run was stopped when the time ran out. The list holds the tests that finished before. "
                         + "Pass a larger timeoutSeconds, up to %d.".formatted(Jobs.MAX_TIMEOUT.toSeconds()));
+        }
+        else if (run.finished() == false && run.launch().isTerminated() == false) {
+            result.note(("The run has not ended. The list holds the tests that finished so far. get_test_results "
+                         + "with launch %s and waitSeconds waits for the rest.").formatted(launchId));
         }
         else if (run.finished() == false) {
             result.note(("The test VM ended before JUnit reported the end of the run. read_console with launch %s "
@@ -234,10 +309,10 @@ public final class RunTestsTool extends BaseTool {
         }
 
         if (tests.isEmpty() && run.finished()) {
-            result.note("JUnit found no tests for " + target.label() + ".");
+            result.note("JUnit found no tests for " + label + ".");
         }
 
-        String unsaved = UnsavedFiles.runNote(target.project().getProject(), this.environment.paths());
+        String unsaved = UnsavedFiles.runNote(project, environment.paths());
         if (unsaved != null) {
             result.note(unsaved);
         }

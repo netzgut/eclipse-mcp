@@ -1,0 +1,1826 @@
+package net.netzgut.eclipse.mcp.internal.tools.debug;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IncrementalProjectBuilder;
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.debug.core.DebugException;
+import org.eclipse.debug.core.DebugPlugin;
+import org.eclipse.debug.core.ILaunch;
+import org.eclipse.debug.core.ILaunchConfiguration;
+import org.eclipse.debug.core.ILaunchConfigurationWorkingCopy;
+import org.eclipse.debug.core.ILaunchManager;
+import org.eclipse.debug.core.model.IBreakpoint;
+import org.eclipse.debug.core.model.IDebugTarget;
+import org.eclipse.debug.core.model.IProcess;
+import org.eclipse.jdt.debug.core.IJavaExceptionBreakpoint;
+import org.eclipse.jdt.debug.core.IJavaObject;
+import org.eclipse.jdt.debug.core.IJavaStackFrame;
+import org.eclipse.jdt.debug.core.IJavaVariable;
+import org.eclipse.jdt.debug.core.JDIDebugModel;
+import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import net.netzgut.eclipse.mcp.internal.eclipse.JUnitRuns;
+import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.AgentBreakpoints;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Stops;
+import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
+import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
+import net.netzgut.eclipse.mcp.internal.protocol.RequestMeta;
+import net.netzgut.eclipse.mcp.internal.protocol.Tool;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
+import net.netzgut.eclipse.mcp.internal.settings.Settings;
+import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.tools.OutputSchemas;
+import net.netzgut.eclipse.mcp.internal.tools.TestJavaProject;
+import net.netzgut.eclipse.mcp.internal.tools.TierTool;
+import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
+import net.netzgut.eclipse.mcp.internal.tools.execute.GetTestResultsTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.LaunchTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.RunTestsTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.TerminateTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
+import net.netzgut.eclipse.mcp.internal.tools.read.ListLaunchesTool;
+
+/// Runs real debug launches of two sample programs. Every wait is bounded, so a missed stop fails
+/// the test instead of hanging the build.
+@NullMarked
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class DebugToolsTest {
+
+    private static final String COUNTER_PATH = "/debug-app/src/app/Counter.java";
+    private static final String LOOPER_PATH  = "/debug-app/src/app/Looper.java";
+    private static final String TWINS_PATH   = "/debug-app/src/app/Twins.java";
+    private static final String SHAPES_PATH  = "/debug-app/src/app/Shapes.java";
+    private static final String LISTS_PATH = "/debug-app/src/app/Lists.java";
+    private static final String BUSY_PATH = "/debug-app/src/app/Busy.java";
+    private static final String SLOW_LISTS_PATH = "/debug-app/src/app/SlowLists.java";
+    private static final String THROWER_PATH = "/debug-app/src/app/Thrower.java";
+
+    private static final String COUNTER = """
+        package app;
+
+        public class Counter {
+
+            public static void main(String[] args) {
+                int total = 0;
+                for (int i = 0; i < 3; i++) {
+                    total += i;
+                }
+                System.out.println("total " + total);
+            }
+        }
+        """;
+
+    /// Line of `total += i;` in [#COUNTER].
+    private static final int COUNTER_LOOP_LINE = 8;
+
+    private static final String LOOPER = """
+        package app;
+
+        public class Looper {
+
+            static int ticks;
+
+            public static void main(String[] args) throws InterruptedException {
+                System.out.println("looping");
+                while (true) {
+                    tick();
+                    Thread.sleep(20);
+                }
+            }
+
+            static void tick() {
+                ticks++;
+            }
+        }
+        """;
+
+    /// Line of `ticks++;` in [#LOOPER].
+    private static final int LOOPER_TICK_LINE = 16;
+
+    /// Line of the call `tick();` in [#LOOPER].
+    private static final int LOOPER_CALL_LINE = 10;
+
+    private static final String TWINS = """
+        package app;
+
+        public class Twins {
+
+            public static void main(String[] args) throws InterruptedException {
+                Thread first = new Thread(Twins::work, "first");
+                Thread second = new Thread(Twins::work, "second");
+                first.start();
+                second.start();
+                first.join();
+                second.join();
+            }
+
+            static void work() {
+                System.out.println(Thread.currentThread().getName());
+            }
+        }
+        """;
+
+    /// Line of the `println` both threads of [#TWINS] reach.
+    private static final int TWINS_WORK_LINE = 15;
+
+    private static final String SHAPES = """
+        package app;
+
+        import java.util.List;
+        import java.util.Map;
+
+        public class Shapes {
+
+            enum Color { RED, GREEN }
+
+            private final List<String> names = List.of("circle", "square");
+            private final Map<String, Integer> sides = Map.of("square", 4);
+            private final Color color = Color.GREEN;
+
+            public static void main(String[] args) {
+                new Shapes().draw(3);
+            }
+
+            void draw(int count) {
+                Integer boxed = count;
+                String label = "x".repeat(1500);
+                int[] numbers = { 1, 2, 3 };
+                System.out.println(label.length() + boxed + numbers.length);
+            }
+        }
+        """;
+
+    private static final String LISTS = """
+        package app;
+
+        import java.util.AbstractList;
+
+        public class Lists {
+
+            static class Here extends AbstractList<String> {
+                @Override public String get(int index) { return Thread.currentThread().getName(); }
+                @Override public int size() { return 1; }
+            }
+
+            public static void main(String[] args) throws InterruptedException {
+                Thread worker = new Thread(Lists::work, "worker");
+                worker.start();
+                int waiting = 1;
+                worker.join();
+                System.out.println(waiting);
+            }
+
+            static void work() {
+                try { Thread.sleep(500); } catch (InterruptedException e) { }
+                Here here = new Here();
+                System.out.println(here.size());
+            }
+        }
+        """;
+
+    /// Line of `int waiting = 1;` in `main` of [#LISTS], reached before the worker's line.
+    private static final int LISTS_MAIN_LINE = 15;
+
+    /// Line of the `println` in `work` of [#LISTS], with `here` set.
+    private static final int LISTS_WORK_LINE = 23;
+
+    private static final String SLOW_LISTS = """
+        package app;
+
+        import java.util.AbstractList;
+
+        public class SlowLists {
+
+            static class Slow extends AbstractList<String> {
+                @Override public String get(int index) { return "slow"; }
+                @Override public int size() {
+                    try { Thread.sleep(60000); } catch (InterruptedException e) { }
+                    return 1;
+                }
+            }
+
+            public static void main(String[] args) {
+                Slow slow = new Slow();
+                System.out.println(slow.get(0));
+            }
+        }
+        """;
+
+    /// Line of the `println` in `main` of [#SLOW_LISTS], with `slow` set.
+    private static final int SLOW_LISTS_LINE = 17;
+
+    private static final String BUSY = """
+        package app;
+
+        public class Busy {
+
+            static volatile long spins;
+
+            public static void main(String[] args) throws InterruptedException {
+                Thread spinner = new Thread(Busy::spin, "spinner");
+                spinner.setDaemon(true);
+                spinner.start();
+                Thread.sleep(200);
+                System.out.println("waiting");
+                spinner.join();
+            }
+
+            static void spin() {
+                while (true) {
+                    spins++;
+                }
+            }
+        }
+        """;
+
+    private static final String THROWER = """
+        package app;
+
+        public class Thrower {
+
+            public static void main(String[] args) {
+                System.out.println("throwing");
+                throw new IllegalStateException("boom");
+            }
+        }
+        """;
+
+    /// Line of the `println` in `main` of [#THROWER], before the exception nobody catches.
+    private static final int THROWER_PRINT_LINE = 6;
+
+    /// Line of the `println` in `main` of [#BUSY], while the spinner thread runs.
+    private static final int BUSY_MAIN_LINE = 12;
+
+    /// Line of the `println` in `draw` of [#SHAPES], after every local is set.
+    private static final int SHAPES_DRAW_LINE = 22;
+
+    private static final String ADDER_TEST = """
+        package tests;
+
+        import static org.junit.jupiter.api.Assertions.assertEquals;
+
+        import org.junit.jupiter.api.Test;
+
+        class AdderTest {
+
+            @Test
+            void adds() {
+                int sum = 2 + 2;
+                assertEquals(5, sum);
+            }
+        }
+        """;
+
+    /// Line of the failing `assertEquals` in [#ADDER_TEST].
+    private static final int ADDER_ASSERT_LINE = 12;
+
+    private static final String SLOW_TEST = """
+        package tests;
+
+        import org.junit.jupiter.api.Test;
+
+        class SlowTest {
+
+            @Test
+            void waits() throws InterruptedException {
+                Thread.sleep(4000);
+            }
+        }
+        """;
+
+    private static final String ADDER_TEST_PATH = "/debug-tests/src/tests/AdderTest.java";
+
+    private static final String JAVA_APPLICATION = "org.eclipse.jdt.launching.localJavaApplication";
+
+    private final ILaunchManager                manager        = DebugPlugin.getDefault().getLaunchManager();
+    private final AtomicReference<Settings>     settings       = new AtomicReference<>(settings(false, true));
+    private final List<ILaunchConfiguration>    configurations = new ArrayList<>();
+    private final List<IBreakpoint>             userBreakpoints = new ArrayList<>();
+    private @Nullable TestJavaProject           project;
+    private @Nullable TestJavaProject           testProject;
+    private @Nullable LaunchRegistry            launches;
+    private @Nullable Debugger                  debugger;
+    private @Nullable Environment               environment;
+    private @Nullable IProcess                  jdwpLooper;
+
+    @BeforeAll
+    void createProject() throws CoreException {
+        TestJavaProject app = new TestJavaProject("debug-app");
+        app.write("app/Counter.java", COUNTER);
+        app.write("app/Looper.java", LOOPER);
+        app.write("app/Twins.java", TWINS);
+        app.write("app/Shapes.java", SHAPES);
+        app.write("app/Lists.java", LISTS);
+        app.write("app/SlowLists.java", SLOW_LISTS);
+        app.write("app/Busy.java", BUSY);
+        app.write("app/Thrower.java", THROWER);
+        app.project().build(IncrementalProjectBuilder.FULL_BUILD, new NullProgressMonitor());
+        this.project = app;
+
+        TestJavaProject tests = new TestJavaProject("debug-tests", true);
+        tests.write("tests/AdderTest.java", ADDER_TEST);
+        tests.write("tests/SlowTest.java", SLOW_TEST);
+        tests.project().build(IncrementalProjectBuilder.FULL_BUILD, new NullProgressMonitor());
+        this.testProject = tests;
+
+        this.configurations.add(configuration("Debug Counter", "app.Counter"));
+        this.configurations.add(configuration("Debug Looper", "app.Looper"));
+        this.configurations.add(configuration("Debug Twins", "app.Twins"));
+        this.configurations.add(configuration("Debug Shapes", "app.Shapes"));
+        this.configurations.add(configuration("Debug Lists", "app.Lists"));
+        this.configurations.add(configuration("Debug SlowLists", "app.SlowLists"));
+        this.configurations.add(configuration("Debug Busy", "app.Busy"));
+        this.configurations.add(configuration("Debug Thrower", "app.Thrower"));
+
+        LaunchRegistry registry = LaunchRegistry.start(this.manager);
+        Debugger created = new Debugger(registry,
+                                        AgentBreakpoints.forWorkspace(),
+                                        () -> this.settings.get().agentMayDebugUserLaunches());
+        created.start();
+        this.launches = registry;
+        this.debugger = created;
+        this.environment = new Environment(this.settings::get, registry, created, "9.9.9");
+    }
+
+    /// Ends the newest launch first, so an attach launch ends before the JVM it is attached to. Otherwise its target
+    /// may still be ending when the JVM is gone, and its terminate fails although the launch ends.
+    @AfterEach
+    void cleanUp() throws CoreException, InterruptedException {
+        List<ILaunch> launches = new ArrayList<>(List.of(this.manager.getLaunches()));
+        for (ILaunch launch : launches.reversed()) {
+            if (launch.isTerminated() == false) {
+                try {
+                    launch.terminate();
+                }
+                catch (DebugException e) {
+                    if (waitFor(launch::isTerminated) == false) {
+                        throw e;
+                    }
+                }
+            }
+            this.manager.removeLaunch(launch);
+        }
+
+        for (String id : debugger().breakpoints().all().keySet()) {
+            debugger().breakpoints().remove(id);
+        }
+
+        for (IBreakpoint breakpoint : this.userBreakpoints) {
+            breakpoint.delete();
+        }
+        this.userBreakpoints.clear();
+        this.jdwpLooper = null;
+
+        this.settings.set(settings(false, true));
+    }
+
+    @AfterAll
+    void deleteProject() throws CoreException {
+        debugger().stop();
+        registry().stop();
+        for (ILaunchConfiguration configuration : this.configurations) {
+            configuration.delete();
+        }
+
+        TestJavaProject app = this.project;
+        if (app != null) {
+            app.close();
+        }
+
+        TestJavaProject tests = this.testProject;
+        if (tests != null) {
+            tests.close();
+        }
+    }
+
+    @Nested
+    class Breakpoints {
+
+        @Test
+        void shouldMoveALineWithoutCodeToTheNextOne() throws ToolFailure {
+            // ACT
+            JsonObject result = structured(new SetBreakpointTool(environment()),
+                                           "{\"path\":\"%s\",\"line\":9}".formatted(COUNTER_PATH));
+
+            // ASSERT
+            assertEquals(10, result.get("line").getAsInt());
+            assertEquals(9, result.get("requestedLine").getAsInt());
+            assertEquals("app.Counter", result.get("type").getAsString());
+        }
+
+        @Test
+        void shouldSetOneAtAMethodsEntry() throws ToolFailure {
+            // ACT
+            JsonObject result = structured(new SetBreakpointTool(environment()),
+                                           "{\"symbol\":\"app.Looper#tick()\"}");
+
+            // ASSERT
+            assertEquals("method", result.get("kind").getAsString());
+            assertEquals(LOOPER_TICK_LINE, result.get("line").getAsInt());
+        }
+
+        @Test
+        void shouldRefuseALineOutsideAnyCode() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetBreakpointTool(environment()),
+                                                          "{\"path\":\"%s\",\"line\":3}".formatted(COUNTER_PATH)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("has no code"), failure.getMessage());
+        }
+
+        @Test
+        void shouldSetOneOnAnException() throws ToolFailure {
+            // ACT
+            JsonObject result = structured(new SetBreakpointTool(environment()),
+                                           "{\"exception\":\"java.lang.IllegalStateException\"}");
+
+            // ASSERT
+            assertEquals("exception", result.get("kind").getAsString());
+        }
+
+        @Test
+        void shouldRefuseAnUnknownExceptionType() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetBreakpointTool(environment()),
+                                                          "{\"exception\":\"no.such.Problem\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("no.such.Problem"), failure.getMessage());
+        }
+
+        @Test
+        void shouldListTheAgentsBreakpointWithItsId() throws ToolFailure {
+            // ARRANGE
+            String id = setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+
+            // ACT
+            JsonObject result = structured(new ListBreakpointsTool(environment()), "{}");
+
+            // ASSERT
+            JsonObject listed = null;
+            for (JsonElement element : result.getAsJsonArray("breakpoints")) {
+                JsonObject breakpoint = element.getAsJsonObject();
+                if (breakpoint.has("id") && breakpoint.get("id").getAsString().equals(id)) {
+                    listed = breakpoint;
+                }
+            }
+            assertNotNull(listed, result.toString());
+            assertEquals("agent", listed.get("owner").getAsString());
+            assertEquals(COUNTER_LOOP_LINE, listed.get("line").getAsInt());
+        }
+
+        @Test
+        void shouldRemoveIt() throws ToolFailure {
+            // ARRANGE
+            String id = setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+
+            // ACT
+            structured(new RemoveBreakpointTool(environment()), "{\"id\":\"%s\"}".formatted(id));
+
+            // ASSERT
+            assertEquals(Set.of(), debugger().breakpoints().all().keySet());
+        }
+    }
+
+    @Nested
+    class Launches {
+
+        @Test
+        void shouldStopAnAgentLaunchAtAnAgentBreakpoint() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.suspension() != null), "The agent launch did not stop");
+        }
+
+        @Test
+        void shouldNotStopAUserLaunchAtAnAgentBreakpoint() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+
+            // ACT
+            ILaunch launch = userLaunch("Debug Counter");
+
+            // ASSERT
+            assertTrue(waitFor(launch::isTerminated), "The user launch stopped at the agent's breakpoint");
+            assertEquals(0, exitCode(launch));
+        }
+
+        @Test
+        void shouldNotStopAnAgentLaunchAtAUserBreakpoint() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            userBreakpoint(COUNTER_PATH, "app.Counter", COUNTER_LOOP_LINE);
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.launch().isTerminated()), "The agent launch stopped at a user breakpoint");
+            assertEquals(0, exitCode(entry.launch()));
+        }
+
+        @Test
+        void shouldStopAnAgentLaunchAtAUserBreakpointWhenAsked()
+            throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            userBreakpoint(COUNTER_PATH, "app.Counter", COUNTER_LOOP_LINE);
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", ",\"userBreakpoints\":true");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.suspension() != null), "The agent launch did not stop");
+        }
+
+        @Test
+        void shouldSkipAnAgentBreakpointOffTheLaunchsList() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", ",\"breakpoints\":[]");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.launch().isTerminated()), "The launch stopped at an unlisted breakpoint");
+            assertEquals(0, exitCode(entry.launch()));
+        }
+
+        @Test
+        void shouldAddABreakpointToARunningLaunch() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", ",\"breakpoints\":[]");
+
+            // ACT
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, ",\"launches\":[\"%s\"]".formatted(entry.id()));
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.suspension() != null), "The running launch did not get the breakpoint");
+        }
+
+        @Test
+        void shouldStopAUserLaunchOnceTheSettingIsOn() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            ILaunch launch = userLaunch("Debug Looper");
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+            LaunchRegistry.Entry entry = registry().entry(launch);
+            assertNotNull(entry);
+            Thread.sleep(500);
+            assertNull(entry.suspension(), "The user launch stopped before the setting was on");
+
+            // ACT
+            DebugToolsTest.this.settings.set(settings(true, true));
+            debugger().userLaunchesSettingChanged();
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.suspension() != null), "The user launch did not stop");
+        }
+
+        @Test
+        void shouldRefuseDebugModeWithoutTheDebugTier() {
+            // ARRANGE
+            DebugToolsTest.this.settings.set(settings(false, false));
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new LaunchTool(environment()),
+                                                          "{\"configuration\":\"Debug Counter\",\"mode\":\"debug\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("debug tier"), failure.getMessage());
+        }
+
+        @Test
+        void shouldNotStopARunningUserLaunchAtAnAgentBreakpointSetLater() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            ILaunch launch = userLaunch("Debug Looper");
+            LaunchRegistry.Entry entry = registry().entry(launch);
+            assertNotNull(entry);
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+
+            // ACT
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+
+            // ASSERT
+            Thread.sleep(1000);
+            assertEquals(List.of(), debugger().stops().of(launch), "The user launch stopped at the agent's breakpoint");
+        }
+
+        @Test
+        void shouldTakeAgentBreakpointsOutOfAUserLaunchWhenTheSettingTurnsOff()
+            throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            DebugToolsTest.this.settings.set(settings(true, true));
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+            ILaunch launch = userLaunch("Debug Looper");
+            assertTrue(waitFor(() -> debugger().stops().of(launch).isEmpty() == false), "The user launch did not stop");
+
+            // ACT
+            DebugToolsTest.this.settings.set(settings(false, true));
+            debugger().userLaunchesSettingChanged();
+            debugger().stops().of(launch).getFirst().thread().resume();
+
+            // ASSERT
+            assertTrue(waitFor(() -> debugger().stops().of(launch).isEmpty()), "The user launch did not resume");
+            Thread.sleep(1000);
+            assertEquals(List.of(), debugger().stops().of(launch), "The user launch stopped again");
+        }
+
+        @Test
+        void shouldNotStopARunningAgentLaunchAtAUserBreakpointAddedLater()
+            throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", "");
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+
+            // ACT
+            userBreakpoint(LOOPER_PATH, "app.Looper", LOOPER_TICK_LINE);
+
+            // ASSERT
+            Thread.sleep(1000);
+            assertEquals(List.of(), debugger().stops().of(entry.launch()), "The agent launch stopped at the user's breakpoint");
+        }
+
+        @Test
+        void shouldKeepABreakpointForNamedLaunchesOutOfOtherRuns() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry named = launch("Debug Looper", ",\"breakpoints\":[]");
+            LaunchRegistry.Entry other = launch("Debug Looper", "");
+            assertTrue(waitFor(() -> other.console().read(null, 10).text().contains("looping")), "Looper did not run");
+
+            // ACT
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, ",\"launches\":[\"%s\"]".formatted(named.id()));
+
+            // ASSERT
+            assertTrue(waitFor(() -> debugger().stops().of(named.launch()).isEmpty() == false), "The named launch did not stop");
+            Thread.sleep(1000);
+            assertEquals(List.of(), debugger().stops().of(other.launch()), "The other launch stopped");
+        }
+
+        @Test
+        void shouldRefuseANamedLaunchInRunMode() throws ToolFailure {
+            // ARRANGE
+            JsonObject started = structured(new LaunchTool(environment()), "{\"configuration\":\"Debug Looper\"}");
+            String id = started.get("launch").getAsString();
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> setLine(LOOPER_PATH, LOOPER_TICK_LINE, ",\"launches\":[\"%s\"]".formatted(id)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("not started in debug mode"), failure.getMessage());
+        }
+
+        @Test
+        void shouldNotNameAStopInTheLaunchListWithoutTheDebugTier() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "The launch did not stop");
+            DebugToolsTest.this.settings.set(settings(false, false));
+
+            // ACT
+            ToolResult result = call(new ListLaunchesTool(environment()), "{}");
+
+            // ASSERT
+            assertFalse(result.text().contains("get_stack"), result.text());
+            assertTrue(result.text().contains("the user resumes it in Eclipse"), result.text());
+        }
+
+        @Test
+        void shouldRefuseBreakpointsInRunMode() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new LaunchTool(environment()),
+                                                          "{\"configuration\":\"Debug Counter\",\"breakpoints\":[]}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("debug mode only"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class Stack {
+
+        @Test
+        void shouldSuspendAThreadThatRunsBesideAnOpenStop() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(BUSY_PATH, BUSY_MAIN_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Busy", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "Busy did not stop");
+
+            // ACT
+            JsonObject result = structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+
+            // ASSERT
+            assertTrue(result.getAsJsonArray("stops").toString().contains("\"thread\":\"spinner\""), result.toString());
+        }
+
+        @Test
+        void shouldNameTheThreadOfTheStopInTheLaunchList() throws ToolFailure, InterruptedException, DebugException {
+            // ARRANGE
+            setLine(BUSY_PATH, BUSY_MAIN_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Busy", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "Busy did not stop");
+            structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+
+            // ACT
+            JsonObject result = structured(new ListLaunchesTool(environment()), "{}");
+
+            // ASSERT
+            JsonObject listed = null;
+            for (JsonElement element : result.getAsJsonArray("launches")) {
+                if (element.getAsJsonObject().get("id").getAsString().equals(entry.id())) {
+                    listed = element.getAsJsonObject();
+                }
+            }
+            assertNotNull(listed, result.toString());
+            Stops.Stop stop = debugger().stops().find(listed.get("stop").getAsString());
+            assertNotNull(stop);
+            assertEquals(stop.thread().getName(), listed.get("suspendedThread").getAsString());
+        }
+
+        @Test
+        void shouldWaitForTheFirstStop() throws ToolFailure {
+            // ARRANGE
+            String breakpoint = setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ACT
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+
+            // ASSERT
+            JsonObject stop = result.getAsJsonArray("stops").get(0).getAsJsonObject();
+            assertEquals("breakpoint", stop.get("reason").getAsString());
+            assertEquals(breakpoint, stop.get("breakpoint").getAsString());
+            JsonObject top = stop.getAsJsonArray("frames").get(0).getAsJsonObject();
+            assertEquals("app.Counter.main(String[])", top.get("method").getAsString());
+            assertEquals(COUNTER_LOOP_LINE, top.get("line").getAsInt());
+            assertEquals(COUNTER_PATH, top.get("path").getAsString());
+        }
+
+        @Test
+        void shouldNameTheStopInTheLaunchList() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "The launch did not stop");
+            String stop = debugger().stops().of(entry.launch()).getFirst().id();
+
+            // ACT
+            JsonObject result = structured(new ListLaunchesTool(environment()), "{}");
+
+            // ASSERT
+            JsonObject listed = null;
+            for (JsonElement element : result.getAsJsonArray("launches")) {
+                if (element.getAsJsonObject().get("id").getAsString().equals(entry.id())) {
+                    listed = element.getAsJsonObject();
+                }
+            }
+            assertNotNull(listed);
+            assertEquals(stop, listed.get("stop").getAsString());
+        }
+
+        @Test
+        void shouldReportAnEndedLaunch() throws ToolFailure {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ACT
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+
+            // ASSERT
+            assertTrue(result.get("ended").getAsBoolean(), result.toString());
+            assertEquals(0, result.get("exitCode").getAsInt());
+            assertEquals(0, result.getAsJsonArray("stops").size());
+        }
+
+        @Test
+        void shouldGiveEachStoppedThreadItsOwnStop() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(TWINS_PATH, TWINS_WORK_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Twins", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).size() == 2), "Both threads did not stop");
+
+            // ACT
+            JsonObject result = structured(new GetStackTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+
+            // ASSERT
+            Set<String> threads = new HashSet<>();
+            Set<String> ids = new HashSet<>();
+            for (JsonElement element : result.getAsJsonArray("stops")) {
+                threads.add(element.getAsJsonObject().get("thread").getAsString());
+                ids.add(element.getAsJsonObject().get("id").getAsString());
+            }
+            assertEquals(Set.of("first", "second"), threads);
+            assertEquals(2, ids.size());
+        }
+
+        @Test
+        void shouldSuspendARunningLaunch() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", "");
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+
+            // ACT
+            JsonObject result = structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+
+            // ASSERT
+            JsonObject main = null;
+            for (JsonElement element : result.getAsJsonArray("stops")) {
+                if (element.getAsJsonObject().get("thread").getAsString().equals("main")) {
+                    main = element.getAsJsonObject();
+                }
+            }
+            assertNotNull(main, result.toString());
+            assertEquals("suspend", main.get("reason").getAsString());
+        }
+
+        @Test
+        void shouldRefuseAUserLaunch() throws CoreException {
+            // ARRANGE
+            ILaunch launch = userLaunch("Debug Looper");
+            LaunchRegistry.Entry entry = registry().entry(launch);
+            assertNotNull(entry);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetStackTool(environment()),
+                                                          "{\"launch\":\"%s\"}".formatted(entry.id())));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("may debug launches I started"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class Variables {
+
+        @Test
+        void shouldListTheTopFramesLocalsInTheStop() throws ToolFailure {
+            // ARRANGE
+            setLine(SHAPES_PATH, SHAPES_DRAW_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Shapes", "");
+
+            // ACT
+            JsonObject stop = firstStop(entry);
+
+            // ASSERT
+            JsonObject variables = byName(stop.getAsJsonArray("variables"));
+            assertEquals("3", variables.getAsJsonObject("count").get("value").getAsString());
+            assertEquals("3", variables.getAsJsonObject("boxed").get("value").getAsString());
+            assertEquals(1500, variables.getAsJsonObject("label").get("truncated").getAsInt());
+            assertEquals("int[3]", variables.getAsJsonObject("numbers").get("value").getAsString());
+            assertEquals("app.Shapes", stop.getAsJsonObject("this").get("type").getAsString());
+            assertEquals(3, stop.getAsJsonObject("this").get("fields").getAsInt());
+        }
+
+        @Test
+        void shouldRefuseANegativeCursor() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetVariablesTool(environment()),
+                                                          "{\"stop\":\"%s\",\"path\":\"this.names\",\"cursor\":\"-1\"}".formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("cursor"), failure.getMessage());
+        }
+
+        @Test
+        void shouldShowTheElementsOfAList() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"path\":\"this.names\"}".formatted(stop));
+
+            // ASSERT
+            assertEquals(2, result.get("total").getAsInt());
+            JsonObject first = result.getAsJsonArray("variables").get(0).getAsJsonObject();
+            assertEquals("circle", first.get("value").getAsString());
+        }
+
+        @Test
+        void shouldKeepTheStopWhileAListsElementsAreRead() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+            structured(new GetVariablesTool(environment()), "{\"stop\":\"%s\",\"path\":\"this.names\"}".formatted(stop));
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"path\":\"this.names\"}".formatted(stop));
+
+            // ASSERT
+            assertEquals(stop, result.get("stop").getAsString());
+        }
+
+        @Test
+        void shouldKeepTheStopDuringAMethodCallFromTheVariablesView() throws Exception {
+            // ARRANGE
+            setLine(SLOW_LISTS_PATH, SLOW_LISTS_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug SlowLists", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "SlowLists did not stop");
+            Stops.Stop stop = debugger().stops().of(entry.launch()).get(0);
+            IJavaStackFrame frame = (IJavaStackFrame) stop.thread().getTopStackFrame();
+            assertNotNull(frame);
+            IJavaVariable slow = frame.findVariable("slow");
+            assertNotNull(slow);
+            IJavaObject list = (IJavaObject) slow.getValue();
+            Thread caller = new Thread(() -> {
+                try {
+                    list.sendMessage("size", "()I", null, stop.thread(), false);
+                }
+                catch (DebugException _) {
+                    // Ends with the launch
+                }
+            });
+            caller.setDaemon(true);
+            caller.start();
+            assertTrue(waitFor(() -> stop.thread().isSuspended() == false), "The method call did not start");
+
+            // ACT
+            debugger().stops().refresh(entry.launch());
+
+            // ASSERT
+            assertEquals(List.of(stop), debugger().stops().of(entry.launch()));
+        }
+
+        @Test
+        void shouldReadAListInTheThreadOfTheStop() throws ToolFailure, InterruptedException, DebugException {
+            // ARRANGE
+            setLine(LISTS_PATH, LISTS_MAIN_LINE, "");
+            setLine(LISTS_PATH, LISTS_WORK_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Lists", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).size() == 2), "Both threads did not stop");
+            String worker = null;
+            for (Stops.Stop stop : debugger().stops().of(entry.launch())) {
+                if (stop.thread().getName().equals("worker")) {
+                    worker = stop.id();
+                }
+            }
+            assertNotNull(worker);
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"path\":\"here\"}".formatted(worker));
+
+            // ASSERT
+            JsonObject first = result.getAsJsonArray("variables").get(0).getAsJsonObject();
+            assertEquals("worker", first.get("value").getAsString());
+        }
+
+        @Test
+        void shouldShowTheFieldsOfAListWhoseElementsTakeTooLong() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(SLOW_LISTS_PATH, SLOW_LISTS_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug SlowLists", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "SlowLists did not stop");
+
+            // ACT
+            JsonObject result = assertTimeoutPreemptively(Duration.ofSeconds(40),
+                                                          () -> structured(new GetStackTool(environment()),
+                                                                           "{\"launch\":\"%s\"}".formatted(entry.id())));
+
+            // ASSERT
+            JsonObject slow = byName(result.getAsJsonArray("stops").get(0).getAsJsonObject().getAsJsonArray("variables"))
+                                  .getAsJsonObject("slow");
+            assertFalse(slow.get("value").getAsString().contains("size="), slow.toString());
+        }
+
+        @Test
+        void shouldShowAnEnumByName() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"path\":\"this.color\"}".formatted(stop));
+
+            // ASSERT
+            assertEquals("GREEN", result.getAsJsonObject("value").get("value").getAsString());
+        }
+
+        @Test
+        void shouldReadAnArrayElement() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"path\":\"numbers[1]\"}".formatted(stop));
+
+            // ASSERT
+            assertEquals("2", result.getAsJsonObject("value").get("value").getAsString());
+        }
+
+        @Test
+        void shouldExpandThisWithDepth() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = structured(new GetVariablesTool(environment()),
+                                           "{\"stop\":\"%s\",\"depth\":2}".formatted(stop));
+
+            // ASSERT
+            JsonObject self = byName(result.getAsJsonArray("variables")).getAsJsonObject("this");
+            JsonObject fields = byName(self.getAsJsonArray("children"));
+            assertEquals("GREEN", fields.getAsJsonObject("color").get("value").getAsString());
+        }
+
+        @Test
+        void shouldRefuseAPathToNothing() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetVariablesTool(environment()),
+                                                          "{\"stop\":\"%s\",\"path\":\"this.size\"}".formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("no field 'size'"), failure.getMessage());
+        }
+
+        @Test
+        void shouldMarkWhatChangedAndRefuseTheEndedStop() throws ToolFailure, DebugException, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+            JsonObject first = firstStop(entry);
+            String firstId = first.get("id").getAsString();
+
+            // ACT
+            Stops.Stop open = debugger().stops().find(firstId);
+            assertNotNull(open);
+            open.thread().resume();
+            assertTrue(waitFor(() -> {
+                List<Stops.Stop> stops = debugger().stops().of(entry.launch());
+                return stops.isEmpty() == false && stops.getFirst().id().equals(firstId) == false;
+            }), "The loop did not stop again");
+            JsonObject second = firstStop(entry);
+
+            // ASSERT
+            JsonObject variables = byName(second.getAsJsonArray("variables"));
+            assertTrue(variables.getAsJsonObject("i").has("changed"), second.toString());
+            assertFalse(variables.getAsJsonObject("total").has("changed"), second.toString());
+
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetVariablesTool(environment()),
+                                                          "{\"stop\":\"%s\"}".formatted(firstId)));
+            assertTrue(failure.getMessage().contains(second.get("id").getAsString()), failure.getMessage());
+        }
+
+        /// Sets a breakpoint, starts the configuration and returns the id of its first stop.
+        private String stopIn(String configuration, String path, int line) throws ToolFailure {
+            setLine(path, line, "");
+            return firstStop(launch(configuration, "")).get("id").getAsString();
+        }
+
+        private JsonObject firstStop(LaunchRegistry.Entry entry) throws ToolFailure {
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+            return result.getAsJsonArray("stops").get(0).getAsJsonObject();
+        }
+
+        /// Variables keyed by their name.
+        private static JsonObject byName(com.google.gson.JsonArray variables) {
+            JsonObject named = new JsonObject();
+            for (JsonElement element : variables) {
+                named.add(element.getAsJsonObject().get("name").getAsString(), element);
+            }
+
+            return named;
+        }
+    }
+
+    @Nested
+    class Resume {
+
+        @Test
+        void shouldStepOverToTheNextLine() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+
+            // ACT
+            JsonObject result = resume(stop, "step_over");
+
+            // ASSERT
+            JsonObject next = result.getAsJsonObject("stop");
+            assertEquals("step", next.get("reason").getAsString());
+            assertEquals(7, topFrame(next).get("line").getAsInt());
+        }
+
+        @Test
+        void shouldStepIntoACall() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Looper", LOOPER_PATH, LOOPER_CALL_LINE);
+
+            // ACT
+            JsonObject result = resume(stop, "step_into");
+
+            // ASSERT
+            JsonObject top = topFrame(result.getAsJsonObject("stop"));
+            assertEquals("app.Looper.tick()", top.get("method").getAsString());
+            assertEquals(LOOPER_TICK_LINE, top.get("line").getAsInt());
+        }
+
+        @Test
+        void shouldStepBackToTheCaller() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Looper", LOOPER_PATH, LOOPER_TICK_LINE);
+
+            // ACT
+            JsonObject result = resume(stop, "step_return");
+
+            // ASSERT
+            JsonObject top = topFrame(result.getAsJsonObject("stop"));
+            assertEquals("app.Looper.main(String[])", top.get("method").getAsString());
+        }
+
+        @Test
+        void shouldResumeToTheNextHit() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+
+            // ACT
+            JsonObject result = resume(stop, "resume");
+
+            // ASSERT
+            JsonObject next = result.getAsJsonObject("stop");
+            assertEquals("breakpoint", next.get("reason").getAsString());
+            assertEquals(COUNTER_LOOP_LINE, topFrame(next).get("line").getAsInt());
+            assertFalse(next.get("id").getAsString().equals(stop));
+        }
+
+        @Test
+        void shouldReportTheEndOfTheLaunch() throws ToolFailure, CoreException {
+            // ARRANGE
+            String stop = firstStopIn("Debug Counter", COUNTER_PATH, COUNTER_LOOP_LINE);
+            for (String id : debugger().breakpoints().all().keySet()) {
+                debugger().breakpoints().remove(id);
+            }
+
+            // ACT
+            JsonObject result = resume(stop, "resume");
+
+            // ASSERT
+            assertEquals("ended", result.get("state").getAsString());
+            assertEquals(0, result.get("exitCode").getAsInt());
+        }
+
+        @Test
+        void shouldWaitForItsOwnThreadAndNameTheOtherStop() throws ToolFailure, InterruptedException, DebugException {
+            // ARRANGE
+            setLine(TWINS_PATH, TWINS_WORK_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Twins", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).size() == 2), "Both threads did not stop");
+            Stops.Stop first = debugger().stops().of(entry.launch()).getFirst();
+            Stops.Stop second = debugger().stops().of(entry.launch()).getLast();
+
+            // ACT
+            JsonObject result = resume(first.id(), "step_over");
+
+            // ASSERT
+            JsonObject next = result.getAsJsonObject("stop");
+            assertEquals(first.thread().getName(), next.get("thread").getAsString());
+            assertTrue(result.getAsJsonArray("otherStops").toString().contains(second.id()), result.toString());
+        }
+
+        @Test
+        void shouldReportALaunchThatStillRuns() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", "");
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+            JsonObject suspended = structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+            String stop = null;
+            for (JsonElement element : suspended.getAsJsonArray("stops")) {
+                if (element.getAsJsonObject().get("thread").getAsString().equals("main")) {
+                    stop = element.getAsJsonObject().get("id").getAsString();
+                }
+            }
+            assertNotNull(stop);
+
+            // ACT
+            JsonObject result = structured(new ResumeTool(environment()),
+                                           "{\"stop\":\"%s\",\"waitSeconds\":1}".formatted(stop));
+
+            // ASSERT
+            assertEquals("running", result.get("state").getAsString());
+        }
+
+        @Test
+        void shouldNameEclipsesUncaughtExceptionBreakpointAndTheThrownType() throws ToolFailure, CoreException {
+            // ARRANGE
+            setLine(THROWER_PATH, THROWER_PRINT_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Thrower", ",\"userBreakpoints\":true");
+            JsonObject stack = structured(new GetStackTool(environment()),
+                                          "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+            String stop = stack.getAsJsonArray("stops").get(0).getAsJsonObject().get("id").getAsString();
+            IJavaExceptionBreakpoint uncaught = eclipsesUncaughtExceptionBreakpoint();
+            for (IDebugTarget target : entry.launch().getDebugTargets()) {
+                target.breakpointAdded(uncaught);
+            }
+
+            // ACT
+            JsonObject result = resume(stop, "resume");
+
+            // ASSERT
+            JsonObject next = result.getAsJsonObject("stop");
+            assertNotNull(next, result.toString());
+            assertEquals("exception", next.get("reason").getAsString());
+            assertEquals("eclipse", next.get("breakpoint").getAsString());
+            assertEquals("java.lang.IllegalStateException", next.get("exception").getAsString());
+        }
+
+        private String firstStopIn(String configuration, String path, int line) throws ToolFailure {
+            setLine(path, line, "");
+            LaunchRegistry.Entry entry = launch(configuration, "");
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+            return result.getAsJsonArray("stops").get(0).getAsJsonObject().get("id").getAsString();
+        }
+
+        private JsonObject resume(String stop, String action) throws ToolFailure {
+            JsonObject result = structured(new ResumeTool(environment()),
+                                           "{\"stop\":\"%s\",\"action\":\"%s\"}".formatted(stop, action));
+            return result;
+        }
+
+        private static JsonObject topFrame(JsonObject stop) {
+            return stop.getAsJsonArray("frames").get(0).getAsJsonObject();
+        }
+    }
+
+    @Nested
+    class TestRuns {
+
+        @Test
+        void shouldStopADebugTestRunAtABreakpoint() throws ToolFailure {
+            // ARRANGE
+            setLine(ADDER_TEST_PATH, ADDER_ASSERT_LINE, "");
+
+            // ACT
+            JsonObject result = structured(new RunTestsTool(environment()),
+                                           "{\"symbol\":\"tests.AdderTest\",\"debug\":true}");
+
+            // ASSERT
+            JsonObject stop = result.getAsJsonObject("stop");
+            assertNotNull(stop, result.toString());
+            JsonObject top = stop.getAsJsonArray("frames").get(0).getAsJsonObject();
+            assertEquals(ADDER_ASSERT_LINE, top.get("line").getAsInt());
+            assertFalse(stop.getAsJsonArray("variables").isEmpty(), result.toString());
+            JsonObject sum = stop.getAsJsonArray("variables").get(0).getAsJsonObject();
+            assertEquals("sum", sum.get("name").getAsString());
+            assertEquals("4", sum.get("value").getAsString());
+        }
+
+        @Test
+        void shouldReadTheResultsAfterResuming() throws ToolFailure {
+            // ARRANGE
+            setLine(ADDER_TEST_PATH, ADDER_ASSERT_LINE, "");
+            JsonObject started = structured(new RunTestsTool(environment()),
+                                            "{\"symbol\":\"tests.AdderTest\",\"debug\":true}");
+            String stop = started.getAsJsonObject("stop").get("id").getAsString();
+            String launch = started.get("launch").getAsString();
+
+            // ACT
+            JsonObject resumed = structured(new ResumeTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
+            JsonObject results = structured(new GetTestResultsTool(environment()),
+                                            "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(launch));
+
+            // ASSERT
+            assertEquals("ended", resumed.get("state").getAsString(), resumed.toString());
+            assertTrue(resumed.get("testRun").getAsBoolean());
+            assertTrue(results.get("finished").getAsBoolean(), results.toString());
+            assertEquals(1, results.get("failed").getAsInt());
+        }
+
+        @Test
+        void shouldStopListeningToARunThatEndedUnreadWhenTheNextStarts() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            JsonObject started = structured(new RunTestsTool(environment()),
+                                            "{\"symbol\":\"tests.SlowTest\",\"debug\":true,\"timeoutSeconds\":1}");
+            LaunchRegistry.Entry entry = registry().find(started.get("launch").getAsString());
+            assertNotNull(entry);
+            JUnitRuns.Live first = registry().testRun(entry.launch());
+            assertNotNull(first);
+            assertTrue(waitFor(first::isOver), "The first run did not end");
+
+            // ACT
+            structured(new RunTestsTool(environment()), "{\"symbol\":\"tests.AdderTest\"}");
+
+            // ASSERT
+            assertFalse(first.isListening(), "The finished run still listens to JUnit");
+        }
+
+        @Test
+        void shouldLeaveADebugRunGoingWhenTheTimeRunsOut() throws ToolFailure {
+            // ACT
+            JsonObject started = structured(new RunTestsTool(environment()),
+                                            "{\"symbol\":\"tests.SlowTest\",\"debug\":true,\"timeoutSeconds\":1}");
+            String launch = started.get("launch").getAsString();
+            LaunchRegistry.Entry entry = registry().find(launch);
+            assertNotNull(entry);
+            boolean runningAfterTheCall = entry.launch().isTerminated() == false;
+            JsonObject results = structured(new GetTestResultsTool(environment()),
+                                            "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(launch));
+
+            // ASSERT
+            assertFalse(started.get("finished").getAsBoolean(), started.toString());
+            assertTrue(runningAfterTheCall, "The timeout ended the debug run");
+            assertTrue(results.get("finished").getAsBoolean(), results.toString());
+            assertEquals(1, results.get("passed").getAsInt());
+        }
+
+        @Test
+        void shouldRefuseDebugWithoutTheDebugTier() {
+            // ARRANGE
+            DebugToolsTest.this.settings.set(settings(false, false));
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new RunTestsTool(environment()),
+                                                          "{\"symbol\":\"tests.AdderTest\",\"debug\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("debug tier"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseResultsOfALaunchThatIsNoTestRun() throws ToolFailure {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetTestResultsTool(environment()),
+                                                          "{\"launch\":\"%s\"}".formatted(entry.id())));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("no test run"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class UserLaunchRefusals {
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "get_variables", "resume", "suspend", "set_breakpoint" })
+        void shouldRefuseAUserLaunchWithTheSettingOff(String tool) throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            DebugToolsTest.this.settings.set(settings(true, true));
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+            ILaunch launch = userLaunch("Debug Looper");
+            assertTrue(waitFor(() -> debugger().stops().of(launch).isEmpty() == false), "The user launch did not stop");
+            String stop = debugger().stops().of(launch).getFirst().id();
+            LaunchRegistry.Entry entry = registry().entry(launch);
+            assertNotNull(entry);
+            DebugToolsTest.this.settings.set(settings(false, true));
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> callOn(tool, stop, entry.id()));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("The agent may debug launches I started"), failure.getMessage());
+        }
+    }
+
+    /// Calls a debug tool on a stop or a launch.
+    private ToolResult callOn(String tool, //
+                              String stop,
+                              String launch) throws ToolFailure {
+        return switch (tool) {
+            case "get_variables" -> call(new GetVariablesTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
+            case "resume" -> call(new ResumeTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
+            case "suspend" -> call(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(launch));
+            case "set_breakpoint" -> call(new SetBreakpointTool(environment()),
+                                          "{\"path\":\"%s\",\"line\":%d,\"launches\":[\"%s\"]}".formatted(COUNTER_PATH,
+                                                                                                             COUNTER_LOOP_LINE,
+                                                                                                             launch));
+            default -> throw new IllegalArgumentException(tool);
+        };
+    }
+
+    @Nested
+    class DebugTier {
+
+        @Test
+        void shouldOfferNoDebugToolWithoutTheDebugTier() {
+            // ARRANGE
+            List<TierTool> tools = List.of(new SetBreakpointTool(environment()),
+                                           new RemoveBreakpointTool(environment()),
+                                           new ListBreakpointsTool(environment()),
+                                           new GetStackTool(environment()),
+                                           new SuspendTool(environment()),
+                                           new GetVariablesTool(environment()),
+                                           new ResumeTool(environment()));
+
+            // ACT
+            ToolRegistry registry = new ToolRegistry(tools, () -> EnumSet.complementOf(EnumSet.of(Tier.DEBUG)));
+
+            // ASSERT
+            assertEquals(List.of(), registry.tools());
+        }
+
+        @Test
+        void shouldRefuseDebugTestsWithoutTheTierBeforeLookingForThem() {
+            // ARRANGE
+            DebugToolsTest.this.settings.set(settings(false, false));
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new RunTestsTool(environment()),
+                                                          "{\"symbol\":\"no.such.Test\",\"debug\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("debug tier"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class Attaching {
+
+        @Test
+        void shouldDebugAJvmOnLocalhost() throws Exception {
+            // ARRANGE
+            String name = attachConfiguration("127.0.0.1", startJdwpLooper());
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+
+            // ACT
+            LaunchRegistry.Entry entry = launch(name, "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.suspension() != null), "The attached JVM did not stop");
+        }
+
+        @Test
+        void shouldRefuseAnotherHost() throws CoreException {
+            // ARRANGE
+            String name = attachConfiguration("example.org", 8000);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new LaunchTool(environment()),
+                                                          "{\"configuration\":\"%s\",\"mode\":\"debug\"}".formatted(name)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("localhost or 127.0.0.1"), failure.getMessage());
+        }
+
+        @Test
+        void shouldDisconnectOnTerminateAndLeaveTheJvmRunning() throws Exception {
+            // ARRANGE
+            int port = startJdwpLooper();
+            LaunchRegistry.Entry entry = launch(attachConfiguration("localhost", port), "");
+
+            // ACT
+            JsonObject result = structured(new TerminateTool(environment()),
+                                           "{\"launch\":\"%s\"}".formatted(entry.id()));
+
+            // ASSERT
+            assertTrue(result.get("disconnected").getAsBoolean(), result.toString());
+            assertTrue(entry.launch().isTerminated(), "The attach launch did not end");
+            assertFalse(jdwpLooper().isTerminated(), "The JVM ended with the disconnect");
+        }
+    }
+
+    @Nested
+    class ServerStop {
+
+        @Test
+        void shouldResumeAUserLaunchThatAnAgentBreakpointStopped() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            DebugToolsTest.this.settings.set(settings(true, true));
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+            ILaunch launch = userLaunch("Debug Looper");
+            assertTrue(waitFor(() -> debugger().stops().of(launch).isEmpty() == false), "The user launch did not stop");
+
+            // ACT
+            debugger().serverStopped(Assertions::fail);
+
+            // ASSERT
+            assertTrue(waitFor(() -> debugger().stops().of(launch).isEmpty()), "The user launch stayed stopped");
+            assertFalse(launch.isTerminated(), "The user launch was ended");
+        }
+
+        @Test
+        void shouldRemoveTheAgentBreakpoints() throws ToolFailure {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+
+            // ACT
+            debugger().serverStopped(Assertions::fail);
+
+            // ASSERT
+            assertEquals(Set.of(), debugger().breakpoints().all().keySet());
+        }
+
+        @Test
+        void shouldKeepABreakpointSetAfterTheLeftoversWereNoted() throws ToolFailure {
+            // ARRANGE
+            String before = setLine(COUNTER_PATH, COUNTER_LOOP_LINE, "");
+            Debugger.Leftovers leftovers = debugger().leftovers();
+            String after = setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+
+            // ACT
+            debugger().cleanUp(leftovers, Assertions::fail);
+
+            // ASSERT
+            assertEquals(Set.of(after), debugger().breakpoints().all().keySet(), "Removed: " + before);
+        }
+
+        @Test
+        void shouldTerminateAStoppedAgentLaunch() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(LOOPER_PATH, LOOPER_TICK_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Looper", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false),
+                       "The agent launch did not stop");
+
+            // ACT
+            debugger().serverStopped(Assertions::fail);
+
+            // ASSERT
+            assertTrue(entry.launch().isTerminated(), "The stopped agent launch still runs");
+        }
+
+        @Test
+        void shouldKeepARunningAgentLaunch() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", ",\"breakpoints\":[]");
+
+            // ACT
+            debugger().serverStopped(Assertions::fail);
+
+            // ASSERT
+            Thread.sleep(500);
+            assertFalse(entry.launch().isTerminated(), "The running agent launch was ended");
+        }
+
+        @Test
+        void shouldDisconnectAnAttachedLaunch() throws Exception {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch(attachConfiguration("127.0.0.1", startJdwpLooper()), "");
+
+            // ACT
+            debugger().serverStopped(Assertions::fail);
+
+            // ASSERT
+            assertTrue(entry.launch().isTerminated(), "The attach launch did not end");
+            assertFalse(jdwpLooper().isTerminated(), "The JVM ended with the disconnect");
+        }
+    }
+
+    /// Starts [#LOOPER] in run mode in a JVM that listens for a debugger on a free port of the
+    /// loopback address, and waits until it listens.
+    ///
+    /// @return the port
+    private int startJdwpLooper() throws Exception {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = socket.getLocalPort();
+        }
+
+        ILaunchConfigurationWorkingCopy copy =
+            this.manager.getLaunchConfigurationType(JAVA_APPLICATION).newInstance(null, "JDWP Looper " + port);
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROJECT_NAME, "debug-app");
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, "app.Looper");
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_VM_ARGUMENTS,
+                          "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:" + port);
+        ILaunchConfiguration configuration = copy.doSave();
+        this.configurations.add(configuration);
+
+        ILaunch launch = configuration.launch(ILaunchManager.RUN_MODE, new NullProgressMonitor());
+        this.jdwpLooper = launch.getProcesses()[0];
+        LaunchRegistry.Entry entry = registry().entry(launch);
+        assertNotNull(entry);
+        assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")),
+                   "The JVM did not start: " + entry.console().read(null, 10).text());
+
+        return port;
+    }
+
+    private IProcess jdwpLooper() {
+        IProcess process = this.jdwpLooper;
+        if (process == null) {
+            throw new IllegalStateException("No JVM with JDWP");
+        }
+
+        return process;
+    }
+
+    /// A Remote Java Application configuration that attaches to the host and port, and may
+    /// terminate the JVM.
+    ///
+    /// @return its name
+    private String attachConfiguration(String host, int port) throws CoreException {
+        String name = "Attach " + host + " " + port;
+        ILaunchConfigurationWorkingCopy copy =
+            this.manager.getLaunchConfigurationType(IJavaLaunchConfigurationConstants.ID_REMOTE_JAVA_APPLICATION)
+                        .newInstance(null, name);
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROJECT_NAME, "debug-app");
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_VM_CONNECTOR,
+                          IJavaLaunchConfigurationConstants.ID_SOCKET_ATTACH_VM_CONNECTOR);
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_CONNECT_MAP,
+                          Map.of("hostname", host, "port", Integer.toString(port)));
+        // A plain terminate would end the JVM, so only a disconnect keeps it running
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_ALLOW_TERMINATE, true);
+        this.configurations.add(copy.doSave());
+        return name;
+    }
+
+    private String setLine(String path, int line, String more) throws ToolFailure {
+        JsonObject result = structured(new SetBreakpointTool(environment()),
+                                       "{\"path\":\"%s\",\"line\":%d%s}".formatted(path, line, more));
+        return result.get("id").getAsString();
+    }
+
+    private LaunchRegistry.Entry launch(String configuration, String more) throws ToolFailure {
+        JsonObject result = structured(new LaunchTool(environment()),
+                                       "{\"configuration\":\"%s\",\"mode\":\"debug\"%s}".formatted(configuration, more));
+        LaunchRegistry.Entry entry = registry().find(result.get("launch").getAsString());
+        assertNotNull(entry);
+        return entry;
+    }
+
+    /// Starts a debug launch as the user would, without announcing it.
+    private ILaunch userLaunch(String name) throws CoreException {
+        for (ILaunchConfiguration configuration : this.configurations) {
+            if (configuration.getName().equals(name)) {
+                return configuration.launch(ILaunchManager.DEBUG_MODE, new NullProgressMonitor());
+            }
+        }
+
+        throw new IllegalArgumentException("No configuration " + name);
+    }
+
+    private void userBreakpoint(String path, String typeName, int line) throws CoreException {
+        TestJavaProject app = this.project;
+        assertNotNull(app);
+        IFile file = app.project().getFile(path.substring(("/" + app.name() + "/").length()));
+        this.userBreakpoints.add(JDIDebugModel.createLineBreakpoint(file, typeName, line, -1, -1, 0, true, new HashMap<>()));
+    }
+
+    /// Eclipse's suspend on uncaught exceptions, made as JDT makes it: not registered, and stopping
+    /// at every subclass of `Throwable`.
+    private IJavaExceptionBreakpoint eclipsesUncaughtExceptionBreakpoint() throws CoreException {
+        IJavaExceptionBreakpoint breakpoint = JDIDebugModel.createExceptionBreakpoint(ResourcesPlugin.getWorkspace().getRoot(),
+                                                                                       "java.lang.Throwable",
+                                                                                       false,
+                                                                                       true,
+                                                                                       false,
+                                                                                       false,
+                                                                                       new HashMap<>());
+        breakpoint.setPersisted(false);
+        breakpoint.getMarker().setAttribute("org.eclipse.jdt.debug.core.suspend_on_subclasses", true);
+        this.userBreakpoints.add(breakpoint);
+        return breakpoint;
+    }
+
+    private ILaunchConfiguration configuration(String name, String mainType) throws CoreException {
+        ILaunchConfigurationWorkingCopy copy =
+            this.manager.getLaunchConfigurationType(JAVA_APPLICATION).newInstance(null, name);
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROJECT_NAME, "debug-app");
+        copy.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, mainType);
+        return copy.doSave();
+    }
+
+    private static Settings settings(boolean userLaunchesAllowed, boolean debugTier) {
+        EnumSet<Tier> tiers = EnumSet.allOf(Tier.class);
+        if (debugTier == false) {
+            tiers.remove(Tier.DEBUG);
+        }
+
+        return new Settings(true,
+                            "ws",
+                            "127.0.0.1",
+                            5189,
+                            tiers,
+                            List.of("*"),
+                            List.of(),
+                            List.of(),
+                            false,
+                            userLaunchesAllowed);
+    }
+
+    private Environment environment() {
+        Environment current = this.environment;
+        if (current == null) {
+            throw new IllegalStateException("No environment");
+        }
+
+        return current;
+    }
+
+    private Debugger debugger() {
+        Debugger current = this.debugger;
+        if (current == null) {
+            throw new IllegalStateException("No debugger");
+        }
+
+        return current;
+    }
+
+    private LaunchRegistry registry() {
+        LaunchRegistry current = this.launches;
+        if (current == null) {
+            throw new IllegalStateException("No registry");
+        }
+
+        return current;
+    }
+
+    /// The exit code of the launch's program. 0 shows it ran to its end rather than failing to start.
+    private static int exitCode(ILaunch launch) throws DebugException {
+        return launch.getProcesses()[0].getExitValue();
+    }
+
+    private static boolean waitFor(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + 30_000_000_000L;
+        while (System.nanoTime() < deadline) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+
+            Thread.sleep(100);
+        }
+
+        return false;
+    }
+
+    private static ToolResult call(Tool tool, String arguments) throws ToolFailure {
+        RequestMeta meta = new RequestMeta(Protocol.VERSION, new JsonObject(), null, null);
+        CallContext context = CallContext.of(meta, //
+                                             _ -> {
+                                             },
+                                             () -> false);
+
+        ToolResult result = tool.call(JsonParser.parseString(arguments).getAsJsonObject(), context);
+        OutputSchemas.check(tool.definition(), result);
+
+        return result;
+    }
+
+    private static JsonObject structured(Tool tool, String arguments) throws ToolFailure {
+        ToolResult result = call(tool, arguments);
+
+        assertFalse(result.isError(), result.text());
+
+        return assertInstanceOf(JsonObject.class, result.structuredContent());
+    }
+}

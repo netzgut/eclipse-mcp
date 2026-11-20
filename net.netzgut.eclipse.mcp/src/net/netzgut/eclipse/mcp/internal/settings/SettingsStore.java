@@ -47,6 +47,15 @@ public final class SettingsStore {
         this.node.flush();
     }
 
+    /// Runs `action` whenever the stored value of [Settings#agentMayDebugUserLaunches] changes.
+    public void onUserLaunchDebuggingChanged(Runnable action) {
+        this.node.addPreferenceChangeListener(event -> {
+            if (Settings.KEY_AGENT_MAY_DEBUG_USER_LAUNCHES.equals(event.getKey())) {
+                action.run();
+            }
+        });
+    }
+
     /// The tiers added since this workspace stored its tier list. They are off until the user switches them on.
     public Set<Tier> newTiers() {
         return Settings.newTiers(key -> this.node.get(key, null));

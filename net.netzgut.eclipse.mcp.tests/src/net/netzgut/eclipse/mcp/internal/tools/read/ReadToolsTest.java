@@ -52,6 +52,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
 import net.netzgut.eclipse.mcp.internal.protocol.RequestMeta;
@@ -73,7 +74,7 @@ class ReadToolsTest {
     private final LaunchRegistry             launches      = LaunchRegistry.start(this.launchManager);
     private final AtomicReference<Settings>  settings      = new AtomicReference<>(Settings.defaults("ws"));
     private final Environment                environment   =
-        new Environment(this.settings::get, this.launches, "9.9.9");
+        new Environment(this.settings::get, this.launches, Debugger.idle(this.launches), "9.9.9");
     private final List<IProject>             projects      = new ArrayList<>();
     private final List<ILaunchConfiguration> configs       = new ArrayList<>();
 
