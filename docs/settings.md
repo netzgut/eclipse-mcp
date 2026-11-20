@@ -86,7 +86,7 @@ A failed start, disabling and _Stop Server_ delete it.
 ### Tiers
 
 Each tool belongs to one tier.
-All four tiers are on by default.
+All five tiers are on by default.
 A disabled tier's tools are not offered to the client at all.
 
 | Tier           | Allows                                                    |
@@ -95,6 +95,7 @@ A disabled tier's tools are not offered to the client at all.
 | Edit           | refactorings, formatting, quick fixes, opening editors    |
 | Build and test | builds, Gradle and tests                                  |
 | Launch         | starting and stopping the configurations on the allowlist |
+| Debug          | breakpoints, stacks, variables, stepping, evaluation      |
 
 Build and test runs any code the agent wrote, on your machine.
 That includes a test, an annotation processor and a builder.
@@ -103,6 +104,12 @@ Switch the tier off if that is not acceptable.
 With the tier off, read tools do not build either.
 
 With _Build Automatically_ off, their results may then be stale, but they say so.
+
+A workspace that stored its tiers before the debug tier existed has it off.
+A notification offers to switch it on, once.
+
+With the debug tier off, `launch` and `run_tests` refuse debug mode.
+With the launch tier off, the agent can still debug a test run.
 
 [tools.md](tools.md) lists the tools of each tier.
 
@@ -124,6 +131,21 @@ It does not limit what code runs: the agent can edit that code.
 The agent is always allowed stop the launches it started.
 With this on, it may also stop yours.
 It's off by default.
+
+### The agent may debug launches I started
+
+The agent may always debug the launches it started.
+With this on, it may also debug yours: stop them at its breakpoints, read their variables and step through them.
+It's off by default.
+
+Turning it off removes the agent breakpoints from your running launches at once.
+Turning it on installs them.
+
+Variables and evaluation results are returned as they are, like console output.
+They can hold secrets the console never prints, such as a password in a field.
+
+The agent can also run code in a launch it may debug: an expression, or an object's `toString()`.
+A side effect of that code is real.
 
 ## Advanced
 

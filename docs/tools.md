@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 26 tools in four tiers.
+The server offers 35 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -213,6 +213,7 @@ Lists the launches Eclipse knows, oldest first.
 Each has an id such as `L3`, its configuration, mode and origin.
 The origin says whether the agent or you started it.
 It also shows whether it ended, each process's exit code, and where a debug launch is suspended.
+In a launch the agent may debug, a suspended thread is listed with its stop id, such as `S7`, while the debug tier is on.
 
 ### `read_console`
 
@@ -308,6 +309,19 @@ The run also shows in the JUnit view.
 
 A project with compile errors is refused.
 
+`debug: true` runs the tests in debug mode and needs the debug tier.
+The call then also returns at the first stop, with the stop and the launch id.
+`resume` continues the run, and `get_test_results` reads its results later.
+In debug mode `timeoutSeconds` ends the call, not the run.
+`breakpoints` and `userBreakpoints` work as for `launch`.
+
+### `get_test_results`
+
+Returns the results of a test run that `run_tests` started, by launch id, in the form `run_tests` returns.
+Use it after a debug run stopped or ran out of time.
+`waitSeconds` waits for the run to end.
+A run that has not ended returns the tests that finished so far, and says so.
+
 ## Launch
 
 ### `launch`
@@ -319,9 +333,16 @@ Only configurations on the launch allowlist may start.
 
 `restart` first stops the agent's running launches of that configuration.
 
-In debug mode your breakpoints apply.
-A launch may stop at one until you resume it.
-`list_launches` shows where it stopped.
+`mode: debug` needs the debug tier.
+In debug mode every agent breakpoint applies, or only those named in `breakpoints`, such as `["B1"]`.
+Your breakpoints apply only with `userBreakpoints: true`.
+Eclipse's _Suspend execution on uncaught exceptions_ applies as your preferences say.
+`get_stack` shows where the launch stopped.
+
+A _Remote Java Application_ configuration attaches to a running JVM.
+It may attach to `localhost` or `127.0.0.1` only, through a socket.
+Every other host is refused.
+This covers a JVM started by a Gradle task, or a container port published on this machine.
 
 A project with compile errors is refused.
 `read_console` follows the output, `terminate` stops the launch.
@@ -331,6 +352,196 @@ A project with compile errors is refused.
 Stops a launch by its id and waits up to 10 seconds for it to end.
 The agent may always stop its own launches.
 It stops your starts only when _The agent may stop launches I started_ is on.
+
+A launch that attached to a JVM is disconnected instead.
+The JVM resumes and keeps running, and the result says `disconnected: true`.
+
+## Debug
+
+The debug tools work on launches the agent may debug.
+These are the launches it started, and yours while _The agent may debug launches I started_ is on.
+Every debug tool refuses any other launch and names the setting.
+
+A **stop** is one suspension of one thread, with an id such as `S7`.
+It ends when its thread resumes, steps or terminates.
+A call naming an ended stop is refused, and says which stop followed it, if any.
+A **frame** is named by its stop and its index, 0 being the top.
+
+An **agent breakpoint** is one the agent set, with an id such as `B1`.
+It stops only launches the agent may debug.
+It is not saved, and it shows in the Breakpoints view.
+Every other breakpoint is yours.
+Yours stop an agent launch only when it was started with `userBreakpoints: true`.
+
+A **logpoint** is an agent breakpoint that does not stop.
+At each hit it evaluates an expression and records the value, which `read_logpoints` returns.
+
+When the server stops, the agent breakpoints are removed.
+Stopped agent launches are terminated, and attached ones disconnected.
+The agent's running launches keep running.
+In your launches, the threads the agent holds run on: at an agent breakpoint, after an agent step, or suspended by `suspend`.
+
+`evaluate` and `get_variables` with `toString: true` run code in the debugged JVM.
+They refuse a stop from `suspend`: the JVM calls methods only in a thread stopped by a breakpoint or a step.
+
+**Hot code replace:** after a build, Eclipse replaces changed classes in a running debug launch.
+The next result of `get_stack`, `suspend`, `resume`, `get_variables` or `evaluate` for an agent launch reports it under `hotCodeReplace`:
+
+- `replaced`: the changed classes run from now on.
+  Eclipse drops the affected frames and steps back in, so the thread gets a new stop.
+- `failed`, with Eclipse's reason: the JVM refused the change, such as an added field.
+  The old classes keep running.
+- `obsolete`: a frame runs a method that was replaced, and finishes with the old code.
+
+Eclipse names no classes, so neither does the report.
+A failed replace opens no dialog for an agent launch.
+Your own launches keep Eclipse's dialog.
+
+### `set_breakpoint`
+
+Sets an agent breakpoint and returns its id.
+
+| Kind         | Arguments                                                              |
+| ------------ | ---------------------------------------------------------------------- |
+| Line         | `path` and `line`                                                      |
+| Method entry | `symbol`, such as `com.x.Foo#bar(String)`                              |
+| Exception    | `exception`, such as `java.lang.IllegalStateException`, with `caught` and `uncaught` |
+
+- A line without code moves to the next line with code in the same method.
+  The result names the line it moved to.
+- `condition` is a Java expression.
+  The breakpoint stops only where it is true.
+  An exception breakpoint takes no condition.
+- `hitCount` stops at the nth hit only.
+- `suspendPolicy` is `thread`, the default, or `vm`.
+  `vm` stops every thread, for a race or a consistent snapshot.
+- `launches` names the only running debug launches it applies to, whatever their `breakpoints` list says.
+  A launch in run mode is refused.
+- Without `launches`, it applies to every launch started without a list, running or later.
+- `log` makes a line or method breakpoint a logpoint.
+  It is a Java expression, such as `"total=" + total`.
+  At each hit it is evaluated in the top frame, and the thread runs on.
+  `condition` and `hitCount` apply as for a breakpoint that stops.
+  An exception breakpoint cannot log, and a logpoint takes no `suspendPolicy`.
+- The result says when _Skip All Breakpoints_ is on in Eclipse.
+
+### `remove_breakpoint`
+
+Removes an agent breakpoint by `id`, or all of them with `all`.
+Your breakpoints cannot be removed.
+An agent breakpoint you deleted in Eclipse is reported as such.
+
+### `list_breakpoints`
+
+Lists every Java breakpoint, the agent's with their id and yours.
+Each has its kind, location, condition, hit count, whether it is enabled and who set it.
+A logpoint has its `log` expression.
+Eclipse's suspend on uncaught exceptions and on compilation errors is not listed.
+
+### `read_logpoints`
+
+Returns the hits of logpoints, oldest first.
+
+- Each hit has its sequence number, time, launch, logpoint and thread.
+- It has the value of the expression as `text`, or why there is none as `error`.
+  An expression that does not compile or throws is reported at each hit.
+- The value is rendered as Java concatenates it, calling `toString()` on an object.
+  It is cut at 1000 characters.
+- `launch` and `breakpoint` narrow the hits.
+  Hits in your launches are returned only while _The agent may debug launches I started_ is on.
+- Without `offset` it returns the last hits.
+  With `offset` it returns the hits from there on.
+  Pass the returned `nextOffset` to follow a running launch.
+- `maxEntries` defaults to 100, at most 500.
+- The last 10000 hits of all logpoints are kept.
+  `lostBefore` says that hits before `offset` are gone.
+
+The expression runs code in the debugged JVM, so a side effect is real.
+It may run 5 seconds per hit.
+After a longer run, that logpoint logs nothing more in that launch.
+Each hit compiles the expression again, which slows a hot loop.
+
+### `get_stack`
+
+Lists the stops of a launch, by launch id.
+
+- Each stop has its id, thread, reason and frames.
+- The reason is an agent breakpoint, one of yours, an exception, the end of a step, or a suspend.
+- A stop from Eclipse's suspend on uncaught exceptions or compilation errors names the breakpoint `eclipse`.
+- An exception stop names the type that was thrown.
+- The top 20 frames are listed with method, line and file, the rest are counted.
+- A frame of a replaced method is marked `obsolete`.
+  A frame whose class is older than its source is marked `stale`; its lines may not match the file.
+- The top frame's local variables are included, one level deep.
+- `this` is included only by its type and number of fields.
+- A value that changed since the thread's previous stop in the same method is marked.
+- `waitSeconds` waits for the first stop when there is none yet, such as after `launch`.
+  The wait ends early when the launch ends.
+
+JVM system threads are left out, unless a breakpoint stopped one.
+
+### `get_variables`
+
+Reads the variables of a frame, by `stop` and `frame`.
+
+- Without `path` it returns `this` and the local variables.
+- `path` expands one value, such as `this.items[3].name`.
+  A path may start with an `evaluate` result, such as `$1.name`.
+- `depth` expands nested values, up to 3. The default is 1.
+- Each value has its name, declared type, runtime type and value.
+- A collection shows its elements, and a map its entries with their fields, such as `key` and `value`.
+  They are read with `toArray()` in the thread of the stop, up to 5 seconds each and 30 seconds per call.
+  A collection that takes longer, or any collection in a stop from `suspend`, shows its fields instead.
+- Strings are cut at 1000 characters.
+  Arrays and collections are paged, 100 elements per page; `cursor` gets the next page.
+- Without `toString`, no method is called, except `toArray()` for collections and maps.
+- `toString: true` adds each object's and collection's `toString()`, cut at 1000 characters.
+  It runs code in the debugged JVM, such as a lazy load.
+  A call that throws or runs longer than 5 seconds is reported in place of the text.
+  All calls of one request may run 60 seconds together.
+  After a call that ran too long, the rest are not called.
+
+### `resume`
+
+Resumes the thread of a stop, by `stop` and `action`.
+
+| `action`      | Effect                       |
+| ------------- | ---------------------------- |
+| `resume`      | runs on, the default         |
+| `step_over`   | the next line in this method |
+| `step_into`   | into the call on this line   |
+| `step_return` | back to the caller           |
+
+- A step skips what Eclipse's step filter list names.
+  The list applies even when the _Use Step Filters_ toggle is off.
+- A step waits for its own thread.
+  `resume` waits for the next new stop in any thread of the launch.
+- Both wait up to `waitSeconds`: 30 by default, at most 1800.
+- The result is the new stop, as `get_stack` returns it.
+  Otherwise it says that the launch still runs, or that it ended.
+- It lists the launch's other open stops.
+- An ended test run points to `get_test_results`.
+- Cancelling in the client ends the wait, not the launch.
+
+### `suspend`
+
+Suspends every thread of a launch and returns its stops, as `get_stack` does.
+It finds where a launch hangs or loops.
+
+### `evaluate`
+
+Evaluates a Java expression in a frame, by `stop`, `frame` and `expression`.
+
+- The expression sees what the frame sees: locals, `this`, fields and the classpath.
+- It runs code in the debugged JVM.
+  A side effect, such as an assignment, is real.
+- Breakpoints do not stop it, and it prints nothing to the console.
+- The result is rendered like a variable and named, such as `$1`.
+  `get_variables` expands it until the stop ends.
+- An expression that does not compile is refused with Eclipse's messages.
+- An exception it throws is reported with its type and message.
+- `timeoutSeconds` defaults to 30.
+  An evaluation that runs longer is ended and reported as `timedOut`.
 
 ## Resources
 

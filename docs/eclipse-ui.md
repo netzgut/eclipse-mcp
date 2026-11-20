@@ -43,6 +43,7 @@ A notification appears in these cases:
 
 - After the install, once per workspace, it offers to enable the server.
 - When the server fails to start, it names the reason and links to the preferences.
+- In a workspace that stored its tiers before the debug tier existed, it offers to switch the debug tier on, once.
 
 ## Editors
 

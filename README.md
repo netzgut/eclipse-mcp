@@ -87,7 +87,7 @@ curl -N http://127.0.0.1:5189/mcp \
   An allowed origin, such as the MCP Inspector's, gets CORS answers.
 - At most 24 tool calls run at once.
   Further calls get a busy answer.
-- The tools come in four tiers, each switched on or off per workspace: read, edit, build and test, and launch.
+- The tools come in five tiers, each switched on or off per workspace: read, edit, build and test, launch, and debug.
   A disabled tier's tools are not offered at all.
 - Build and test runs any code the agent wrote, on your machine: a test, an annotation processor, a builder.
   Switch it off if that is not acceptable.
@@ -97,6 +97,14 @@ curl -N http://127.0.0.1:5189/mcp \
   the agent can edit the code an allowed configuration starts.
 - The agent may stop the launches it started.
   It may stop yours only when _The agent may stop launches I started_ is on.
+- The agent may debug the launches it started.
+  It may debug yours only when _The agent may debug launches I started_ is on.
+- Debug values and evaluation results are returned as they are, like console output.
+  A variable can hold a secret the console never prints.
+- `evaluate`, `toString: true` and logpoints run code in a launch the agent may debug. Their side effects are real.
+- The agent's breakpoints stop only the launches it may debug.
+  Your breakpoints stop an agent launch only when the agent asks for them.
+- A _Remote Java Application_ configuration may attach to `localhost` or `127.0.0.1` only.
 - Launch configurations are listed with name, type, project and main class only.
   Arguments and environment variables are never shown.
   Console output is returned as it is.
@@ -107,6 +115,12 @@ curl -N http://127.0.0.1:5189/mcp \
 Paths are absolute paths as the client sees them.
 Workspace paths such as `/project/src/A.java` work as well.
 A Java symbol is named by `path`, `line` and `name`, or by a qualified name such as `com.x.Foo#bar(String)`.
+
+The active editor, the selection and the problems of a project are also MCP resources.
+
+See also: [Tools documenation](docs/tools.md)
+
+### Read (15 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
@@ -126,20 +140,46 @@ A Java symbol is named by `path`, `line` and `name`, or by a qualified name such
 | read   | `list_launch_configs` | run configurations, and whether the agent may start them                 |
 | read   | `list_launches`       | launches with id, origin and exit code                                   |
 | read   | `read_console`        | the console output of a launch                                           |
+
+### Edit (5 tools)
+
+| Tier   | Tool                  | What it does                                                             |
+| ------ | --------------------- | ------------------------------------------------------------------------ |
 | edit   | `rename_symbol`       | the rename refactoring, with every reference                             |
 | edit   | `organize_imports`    | Organize Imports on a file or package                                    |
 | edit   | `format_code`         | formats a file or a range of lines                                       |
 | edit   | `apply_quick_fix`     | applies a quick fix                                                      |
 | edit   | `open_in_editor`      | opens a file at a line in your Eclipse                                   |
+
+### Build (4 tools)
+
+| Tier   | Tool                  | What it does                                                             |
+| ------ | --------------------- | ------------------------------------------------------------------------ |
 | build  | `build`               | builds a project or the workspace and returns the problems               |
 | build  | `sync_gradle`         | Gradle > Refresh Gradle Project, through Buildship                       |
+| build  | `run_tests`           | runs JUnit 5 or 6 tests and returns each result, also in debug mode      |
+| build  | `get_test_results`    | the results of a test run, such as one that stopped in debug mode        |
+
+### Launch (2 tools)
+
+| Tier   | Tool                  | What it does                                                             |
+| ------ | --------------------- | ------------------------------------------------------------------------ |
 | launch | `launch`              | starts an allowed configuration; `restart` stops the agent's earlier run |
-| launch | `terminate`           | stops a launch                                                           |
-| build  | `run_tests`           | runs JUnit 5 or 6 tests and returns each result                          |
+| launch | `terminate`           | stops a launch, or disconnects from an attached JVM                      |
 
-The active editor, the selection and the problems of a project are also MCP resources.
+### Debug (9 tools)
 
-See also: [Tools documenation](docs/tools.md)
+| Tier   | Tool                  | What it does                                                             |
+| ------ | --------------------- | ------------------------------------------------------------------------ |
+| debug  | `set_breakpoint`      | a line, method entry or exception breakpoint, or a logpoint              |
+| debug  | `remove_breakpoint`   | removes the agent's breakpoints                                          |
+| debug  | `list_breakpoints`    | every breakpoint, the agent's and yours                                  |
+| debug  | `read_logpoints`      | the values logpoints logged, without stopping the launch                 |
+| debug  | `get_stack`           | where a launch stopped, with the top frame's variables                   |
+| debug  | `get_variables`       | the variables of a frame, expanded by path, `toString()` on request      |
+| debug  | `resume`              | resumes or steps a stopped thread and waits for the next stop            |
+| debug  | `suspend`             | suspends a launch to see where it hangs                                  |
+| debug  | `evaluate`            | evaluates a Java expression in a stopped frame                           |
 
 ### How they behave
 
@@ -153,6 +193,20 @@ See also: [Tools documenation](docs/tools.md)
 - Long calls report progress.
   Cancelling in the client stops the Eclipse job.
   `timeoutSeconds` sets a limit, at most 30 minutes.
+
+### When the agent debugs
+
+A stop in an agent launch behaves like any stop, as Eclipse is configured.
+Eclipse may switch to the Debug perspective, activate its window and open the stop in an editor.
+Two preferences keep Eclipse quiet:
+
+- _Open the associated perspective when an application suspends_: set it to _Never_, in _Preferences > Run/Debug > Perspectives_.
+- _Activate the workbench when a breakpoint is hit_: turn it off, in _Preferences > Run/Debug_.
+
+Both apply to your own debugging as well.
+
+Hot code replace works in agent launches as Eclipse does it.
+A failed replace opens no dialog there; the agent's next debug result reports it instead.
 
 ## In Eclipse
 
