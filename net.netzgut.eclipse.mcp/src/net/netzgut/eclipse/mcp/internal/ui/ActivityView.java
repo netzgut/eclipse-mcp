@@ -15,6 +15,7 @@ import org.eclipse.jface.viewers.ColumnLabelProvider;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.TableViewerColumn;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.dnd.Clipboard;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
@@ -32,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 import net.netzgut.eclipse.mcp.internal.Activator;
 import net.netzgut.eclipse.mcp.internal.ServerController;
 import net.netzgut.eclipse.mcp.internal.activity.ActivityLog;
+import net.netzgut.eclipse.mcp.internal.approval.ClientApprovals;
 
 /// The "MCP Activity" view: the last tool calls with time, client, tool, arguments, duration and outcome, newest first,
 /// and buttons to stop or start the server.
@@ -43,6 +45,9 @@ public final class ActivityView extends ViewPart {
     private static final String PREFERENCE_PAGE = "net.netzgut.eclipse.mcp.preferences";
 
     private @Nullable TableViewer                   viewer;
+    private @Nullable TableViewer                   clients;
+    private @Nullable SashForm                      sash;
+    private final Runnable                          approvalListener = this::refreshLater;
     private final ZoneId                            zone             = ZoneId.systemDefault();
     private final Runnable                          activityListener = this::refreshLater;
     private final Consumer<ServerController.Status> statusListener   = _ -> refreshLater();
@@ -70,7 +75,10 @@ public final class ActivityView extends ViewPart {
             throw new IllegalStateException("The workbench passes a parent");
         }
 
-        TableViewer created = new TableViewer(parent, SWT.FULL_SELECTION | SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL);
+        SashForm split = new SashForm(parent, SWT.VERTICAL);
+        this.sash = split;
+
+        TableViewer created = new TableViewer(split, SWT.FULL_SELECTION | SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL);
         Table table = created.getTable();
         table.setHeaderVisible(true);
         table.setLinesVisible(true);
@@ -82,6 +90,8 @@ public final class ActivityView extends ViewPart {
         created.setContentProvider(ArrayContentProvider.getInstance());
 
         this.viewer = created;
+        this.clients = clientTable(split);
+        split.setWeights(3, 1);
 
         ISharedImages images = PlatformUI.getWorkbench().getSharedImages();
         this.stop.setImageDescriptor(images.getImageDescriptor(ISharedImages.IMG_ELCL_STOP));
@@ -117,6 +127,7 @@ public final class ActivityView extends ViewPart {
 
         Activator.activity().addListener(this.activityListener);
         Activator.controller().addListener(this.statusListener);
+        Activator.approvals().addListener(this.approvalListener);
 
         refresh();
     }
@@ -135,6 +146,7 @@ public final class ActivityView extends ViewPart {
     public void dispose() {
         Activator.activity().removeListener(this.activityListener);
         Activator.controller().removeListener(this.statusListener);
+        Activator.approvals().removeListener(this.approvalListener);
         super.dispose();
     }
 
@@ -146,6 +158,93 @@ public final class ActivityView extends ViewPart {
         }
 
         return current.getTable().getItemCount();
+    }
+
+    /// The number of client rows, for tests. Zero while the client table is hidden.
+    int clientRows() {
+        TableViewer current = this.clients;
+        SashForm split = this.sash;
+        if (current == null || split == null || split.getMaximizedControl() != null) {
+            return 0;
+        }
+
+        return current.getTable().getItemCount();
+    }
+
+    /// Revokes or lifts the first client row, as its context menu does, for tests.
+    void forgetFirstClient() {
+        TableViewer current = this.clients;
+        if (current == null || current.getTable().getItemCount() == 0) {
+            return;
+        }
+
+        forget((ClientApprovals.Entry) current.getElementAt(0));
+    }
+
+    /// The table of approved and denied clients, with Revoke and Lift in its context menu.
+    private TableViewer clientTable(Composite parent) {
+        TableViewer table = new TableViewer(parent, SWT.FULL_SELECTION | SWT.SINGLE | SWT.V_SCROLL);
+        table.getTable().setHeaderVisible(true);
+        table.getTable().setLinesVisible(true);
+        table.setContentProvider(ArrayContentProvider.getInstance());
+
+        clientColumn(table, "Client", 200, ClientApprovals.Entry::name);
+        clientColumn(table, "State", 100, entry -> entry.approved() ? "approved" : "denied");
+        clientColumn(table, "Since", 100, entry -> StatusText.time(entry.since(), this.zone));
+
+        Action forget = new Action("Revoke") {
+
+            @Override
+            public void run() {
+                Object selected = table.getStructuredSelection().getFirstElement();
+                if (selected instanceof ClientApprovals.Entry entry) {
+                    forget(entry);
+                }
+            }
+        };
+
+        MenuManager menu = new MenuManager();
+        menu.add(forget);
+        table.getTable().setMenu(menu.createContextMenu(table.getTable()));
+        table.addSelectionChangedListener(event -> {
+            Object selected = event.getStructuredSelection().getFirstElement();
+            forget.setEnabled(selected instanceof ClientApprovals.Entry);
+            forget.setText(selected instanceof ClientApprovals.Entry entry && entry.approved() == false ? "Lift"
+                                                                                                        : "Revoke");
+        });
+        forget.setEnabled(false);
+
+        return table;
+    }
+
+    /// Revokes an approved client or lifts a denied one, so its next call asks again.
+    private static void forget(ClientApprovals.Entry entry) {
+        if (entry.approved()) {
+            Activator.approvals().revoke(entry.name());
+        }
+        else {
+            Activator.approvals().lift(entry.name());
+        }
+    }
+
+    private static void clientColumn(TableViewer viewer,
+                                     String title,
+                                     int width,
+                                     Function<ClientApprovals.Entry, String> text) {
+        TableViewerColumn column = new TableViewerColumn(viewer, SWT.NONE);
+        column.getColumn().setText(title);
+        column.getColumn().setWidth(width);
+        column.setLabelProvider(new ColumnLabelProvider() {
+
+            @Override
+            public @Nullable String getText(@Nullable Object element) {
+                if (element instanceof ClientApprovals.Entry entry) {
+                    return text.apply(entry);
+                }
+
+                return "";
+            }
+        });
     }
 
     /// The context menu of the table: copy the selected rows, or only their arguments or results. Copy is also Edit >
@@ -250,6 +349,14 @@ public final class ActivityView extends ViewPart {
         }
 
         current.setInput(Activator.activity().calls());
+
+        TableViewer clientViewer = this.clients;
+        SashForm split = this.sash;
+        if (clientViewer != null && split != null && split.isDisposed() == false) {
+            List<ClientApprovals.Entry> entries = Activator.approvals().entries();
+            clientViewer.setInput(entries);
+            split.setMaximizedControl(entries.isEmpty() ? current.getControl() : null);
+        }
 
         boolean running = Activator.controller().status() instanceof ServerController.Status.Running;
         this.stop.setEnabled(running);

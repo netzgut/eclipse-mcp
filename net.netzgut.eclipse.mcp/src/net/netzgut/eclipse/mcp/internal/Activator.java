@@ -21,6 +21,8 @@ import org.osgi.framework.BundleActivator;
 import org.osgi.framework.BundleContext;
 
 import net.netzgut.eclipse.mcp.internal.activity.ActivityLog;
+import net.netzgut.eclipse.mcp.internal.approval.ApprovalAdmission;
+import net.netzgut.eclipse.mcp.internal.approval.ClientApprovals;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
 import net.netzgut.eclipse.mcp.internal.eclipse.UnsavedFiles;
@@ -75,6 +77,7 @@ import net.netzgut.eclipse.mcp.internal.tools.read.ListLaunchesTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.ListProjectsTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.ReadConsoleTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.RefreshTool;
+import net.netzgut.eclipse.mcp.internal.ui.DialogPrompt;
 
 /// Bundle lifecycle. Holds the workspace's [ServerController] and [SettingsStore], and stops the server on shutdown.
 ///
@@ -97,6 +100,7 @@ public class Activator implements BundleActivator {
     private @Nullable LaunchRegistry                launchRegistry;
     private @Nullable Debugger                      debugger;
     private final ActivityLog                       activityLog = new ActivityLog();
+    private final ClientApprovals                   approvals   = new ClientApprovals(DialogPrompt.forWorkbench());
     private final Consumer<ServerController.Status> cleanup     = this::cleanUpAfterStop;
     private String                                  version     = "0.0.0";
 
@@ -144,6 +148,11 @@ public class Activator implements BundleActivator {
         return active().settingsInstance();
     }
 
+    /// The clients approved or denied since Eclipse started.
+    public static ClientApprovals approvals() {
+        return active().approvals;
+    }
+
     /// The recent tool calls and clients of this workspace's server.
     public static ActivityLog activity() {
         return active().activityLog;
@@ -178,7 +187,8 @@ public class Activator implements BundleActivator {
                                                         home,
                                                         workspacePath,
                                                         this::server,
-                                                        error -> logError("MCP server error", error));
+                                                        error -> logError("MCP server error", error),
+                                                        this.approvals::clear);
         created.addListener(this.cleanup);
         this.controller = created;
 
@@ -274,7 +284,9 @@ public class Activator implements BundleActivator {
                              registry,
                              resources,
                              this.activityLog,
-                             error -> logError("MCP tool failed", error));
+                             error -> logError("MCP tool failed", error),
+                             new ApprovalAdmission(this.approvals,
+                                                   () -> settingsInstance().load().askBeforeNewClients()));
     }
 
     private synchronized LaunchRegistry launchRegistryInstance() {

@@ -147,6 +147,29 @@ They can hold secrets the console never prints, such as a password in a field.
 The agent can also run code in a launch it may debug: an expression, or an object's `toString()`.
 A side effect of that code is real.
 
+### Ask before a new client uses the server, until Eclipse closes
+
+With this on, a client's first tool call after an Eclipse start opens a dialog.
+_Allow_ lets that client call tools until Eclipse closes.
+_Deny_ refuses it until Eclipse closes, without asking again.
+It's off by default.
+
+- A client is the name it gives, such as `claude-code`.
+  A client that gives no name counts as `unnamed`.
+- The name is not verified.
+  A process that holds the token can claim another client's name.
+  So this guards against an agent working while you are away, not against a malicious one.
+- Listing the tools needs no approval.
+  A client therefore connects normally before you answer.
+- A tool call waits up to 45 seconds for your answer, and reports that it waits.
+  Then it is refused with a hint to retry, and the dialog stays open.
+  Claude Code ends a request after 60 seconds by default, so the refusal reaches it first.
+- The dialog has no default button, so a stray Enter does not answer it.
+  Escape closes it without an answer, and the next call opens it again.
+- The MCP Activity view lists the approved and denied clients.
+  _Revoke_ or _Lift_ there makes a client ask again.
+- _Stop Server_ and _Regenerate..._ forget every client.
+
 ## Advanced
 
 ### Allowed Origin headers

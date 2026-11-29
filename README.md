@@ -108,7 +108,9 @@ curl -N http://127.0.0.1:5189/mcp \
 - Launch configurations are listed with name, type, project and main class only.
   Arguments and environment variables are never shown.
   Console output is returned as it is.
-- There is no confirmation dialog in Eclipse. Your client's permission prompt is the confirmation.
+- _Ask before a new client uses the server_ makes a client's first tool call wait for your OK in a dialog.
+  The OK holds for that client name until Eclipse closes. It is off by default.
+  The name is self-declared, so this guards against an agent working while you are away, not against a malicious one.
 
 ## Tools
 

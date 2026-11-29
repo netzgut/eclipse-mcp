@@ -15,7 +15,7 @@ Clicking on the status bar item opens the MCP Activity view.
 
 ## MCP Activity view
 
-Open it with _Window > Show View > Other... > MCP > MCP Activity_, or cliicking on the status bar item.
+Open it with _Window > Show View > Other... > MCP > MCP Activity_, or by clicking on the status bar item.
 
 It lists the last 500 tool calls, newest first.
 Each row shows time, client, tool, arguments, duration, outcome and result.
@@ -36,6 +36,23 @@ The view menu opens the preferences.
 The context menu copies the selected rows.\
 _Copy Arguments_ and _Copy Result_ copy only that column.\
 _Edit > Copy_ works as well.
+
+Below the calls, a second table lists the clients you approved or denied, with the time.
+It is hidden while the list is empty.
+Its context menu has _Revoke_ for an approved client and _Lift_ for a denied one.
+Either makes the client's next call ask again.
+
+## Approval dialog
+
+With _Ask before a new client uses the server_ on, a client's first tool call opens the _MCP Client Approval_ dialog.
+It names the client, its version, the address the call came from and the tool.
+
+- _Allow_ lets the client call tools until Eclipse closes.
+- _Deny_ refuses it until Eclipse closes.
+- Escape or the window button close it without an answer.
+
+It has no default button, so Enter does nothing.
+With several new clients, the dialogs come one after the other.
 
 ## Notifications
 

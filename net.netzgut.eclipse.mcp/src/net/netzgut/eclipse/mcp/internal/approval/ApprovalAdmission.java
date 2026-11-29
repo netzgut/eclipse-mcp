@@ -20,8 +20,9 @@ import net.netzgut.eclipse.mcp.internal.protocol.Caller;
 @NullMarked
 public final class ApprovalAdmission implements Admission {
 
-    /// How long a call waits for the user's answer.
-    public static final Duration DEFAULT_WAIT = Duration.ofSeconds(60);
+    /// How long a call waits for the user's answer. Claude Code ends an HTTP request after 60 seconds by default, so
+    /// the refusal with its retry hint arrives before that.
+    public static final Duration DEFAULT_WAIT = Duration.ofSeconds(45);
 
     /// How often a waiting call reports progress.
     static final Duration PROGRESS_INTERVAL = Duration.ofSeconds(5);
