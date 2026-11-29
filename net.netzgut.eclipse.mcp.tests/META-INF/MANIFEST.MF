@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: MCP Server for Eclipse Tests
 Bundle-SymbolicName: net.netzgut.eclipse.mcp.tests
-Bundle-Version: 0.1.0.qualifier
+Bundle-Version: 0.2.0.qualifier
 Bundle-Vendor: Netzgut GmbH
 Automatic-Module-Name: net.netzgut.eclipse.mcp.tests
 Bundle-RequiredExecutionEnvironment: JavaSE-25
