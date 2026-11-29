@@ -145,7 +145,7 @@ class ClientApprovalsTest {
             ClientApprovalsTest.this.prompt.last().deny();
 
             // ASSERT
-            assertEquals(List.of(new ClientApprovals.Entry("claude-code", true, NOW)),
+            assertEquals(List.of(new ClientApprovals.Entry(ClientApprovals.Client.of(CLAUDE), true, NOW)),
                          ClientApprovalsTest.this.approvals.entries());
         }
 
@@ -166,6 +166,38 @@ class ClientApprovalsTest {
     }
 
     @Nested
+    class TellingClientsApart {
+
+        @Test
+        void shouldAskAgainForTheSameNameFromAnotherAddress() {
+            // ARRANGE
+            ClientApprovalsTest.this.approvals.ask(CLAUDE, "get_problems");
+            ClientApprovalsTest.this.prompt.last().allow();
+
+            // ACT
+            ClientApprovals.State other =
+                ClientApprovalsTest.this.approvals.ask(new Caller("claude-code", "2.1", "10.0.0.9"), "build");
+
+            // ASSERT
+            assertInstanceOf(ClientApprovals.State.Pending.class, other);
+        }
+
+        @Test
+        void shouldKeepANamelessClientApartFromOneNamedUnnamed() {
+            // ARRANGE
+            ClientApprovalsTest.this.approvals.ask(new Caller(Caller.UNNAMED, null, "127.0.0.1"), "get_problems");
+            ClientApprovalsTest.this.prompt.last().allow();
+
+            // ACT
+            ClientApprovals.State named =
+                ClientApprovalsTest.this.approvals.ask(new Caller(Caller.UNNAMED, "1", "127.0.0.1"), "build");
+
+            // ASSERT
+            assertInstanceOf(ClientApprovals.State.Pending.class, named);
+        }
+    }
+
+    @Nested
     class TheList {
 
         @Test
@@ -175,7 +207,7 @@ class ClientApprovalsTest {
             ClientApprovalsTest.this.prompt.last().allow();
 
             // ACT
-            boolean revoked = ClientApprovalsTest.this.approvals.revoke("claude-code");
+            boolean revoked = ClientApprovalsTest.this.approvals.revoke(ClientApprovals.Client.of(CLAUDE));
 
             // ASSERT
             assertTrue(revoked);
@@ -190,7 +222,7 @@ class ClientApprovalsTest {
             ClientApprovalsTest.this.prompt.last().deny();
 
             // ACT
-            boolean revoked = ClientApprovalsTest.this.approvals.revoke("claude-code");
+            boolean revoked = ClientApprovalsTest.this.approvals.revoke(ClientApprovals.Client.of(CLAUDE));
 
             // ASSERT
             assertFalse(revoked);
@@ -205,7 +237,7 @@ class ClientApprovalsTest {
             ClientApprovalsTest.this.prompt.last().deny();
 
             // ACT
-            boolean lifted = ClientApprovalsTest.this.approvals.lift("claude-code");
+            boolean lifted = ClientApprovalsTest.this.approvals.lift(ClientApprovals.Client.of(CLAUDE));
 
             // ASSERT
             assertTrue(lifted);
@@ -252,7 +284,7 @@ class ClientApprovalsTest {
 
             // ACT
             ClientApprovalsTest.this.prompt.last().allow();
-            ClientApprovalsTest.this.approvals.revoke("claude-code");
+            ClientApprovalsTest.this.approvals.revoke(ClientApprovals.Client.of(CLAUDE));
 
             // ASSERT
             assertEquals(List.of("changed", "changed"), seen);

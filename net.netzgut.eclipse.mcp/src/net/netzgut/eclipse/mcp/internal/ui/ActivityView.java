@@ -2,6 +2,7 @@ package net.netzgut.eclipse.mcp.internal.ui;
 
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -188,7 +189,8 @@ public final class ActivityView extends ViewPart {
         table.getTable().setLinesVisible(true);
         table.setContentProvider(ArrayContentProvider.getInstance());
 
-        clientColumn(table, "Client", 200, ClientApprovals.Entry::name);
+        clientColumn(table, "Client", 200, entry -> entry.client().name());
+        clientColumn(table, "From", 120, entry -> Objects.requireNonNullElse(entry.client().address(), ""));
         clientColumn(table, "State", 100, entry -> entry.approved() ? "approved" : "denied");
         clientColumn(table, "Since", 100, entry -> StatusText.time(entry.since(), this.zone));
 
@@ -220,10 +222,10 @@ public final class ActivityView extends ViewPart {
     /// Revokes an approved client or lifts a denied one, so its next call asks again.
     private static void forget(ClientApprovals.Entry entry) {
         if (entry.approved()) {
-            Activator.approvals().revoke(entry.name());
+            Activator.approvals().revoke(entry.client());
         }
         else {
-            Activator.approvals().lift(entry.name());
+            Activator.approvals().lift(entry.client());
         }
     }
 

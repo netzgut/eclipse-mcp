@@ -10,10 +10,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.protocol.Caller;
 
-/// The clients the user approved or denied, and the questions still open, by client name.
+/// The clients the user approved or denied, and the questions still open, by [Client]: name and address.
 ///
 /// It lives in memory only. A client without a state is unknown, and its first [#ask] shows a question. While a question
 /// is shown, further calls of that client wait for the same answer.
@@ -46,8 +47,23 @@ public final class ClientApprovals {
         }
     }
 
+    /// A client as approvals tell clients apart: by the name it declared and the address it calls from. Any process can
+    /// declare any name, so an approval for one address does not admit the same name from another. A client that
+    /// declared no name is kept apart from one that declared the name `unnamed`.
+    ///
+    /// @param named whether the client declared a name
+    /// @param address the address it calls from, absent when the transport did not tell
+    public record Client(String name, //
+                         boolean named,
+                         @Nullable String address) {
+
+        public static Client of(Caller caller) {
+            return new Client(caller.name(), caller.isUnnamed() == false, caller.remoteAddress());
+        }
+    }
+
     /// An approved or denied client, for display.
-    public record Entry(String name, //
+    public record Entry(Client client, //
                         boolean approved,
                         Instant since) {
     }
@@ -61,8 +77,8 @@ public final class ClientApprovals {
 
     private final Prompt                prompt;
     private final Clock                 clock;
-    private final Map<String, State>    decided   = new LinkedHashMap<>();
-    private final Map<String, Question> open      = new LinkedHashMap<>();
+    private final Map<Client, State>    decided   = new LinkedHashMap<>();
+    private final Map<Client, Question> open      = new LinkedHashMap<>();
     private final List<Runnable>        listeners = new CopyOnWriteArrayList<>();
 
     public ClientApprovals(Prompt prompt) {
@@ -81,14 +97,15 @@ public final class ClientApprovals {
     /// @param target the tool or resource of the call, shown in the question
     public State ask(Caller caller, //
                      String target) {
+        Client client = Client.of(caller);
         Question question;
         synchronized (this) {
-            State known = this.decided.get(caller.name());
+            State known = this.decided.get(client);
             if (known != null) {
                 return known;
             }
 
-            question = this.open.computeIfAbsent(caller.name(), _ -> new Question());
+            question = this.open.computeIfAbsent(client, _ -> new Question());
             if (question.shown) {
                 return new State.Pending(question.answer);
             }
@@ -96,7 +113,7 @@ public final class ClientApprovals {
             question.shown = true;
         }
 
-        boolean shown = this.prompt.show(new Prompt.Question(caller, target), responder(caller.name(), question));
+        boolean shown = this.prompt.show(new Prompt.Question(caller, target), responder(client, question));
         if (shown == false) {
             synchronized (this) {
                 question.shown = false;
@@ -110,15 +127,15 @@ public final class ClientApprovals {
     /// Makes an approved client unknown, so its next call asks again.
     ///
     /// @return false when the client was not approved
-    public boolean revoke(String name) {
-        return forget(name, State.Approved.class);
+    public boolean revoke(Client client) {
+        return forget(client, State.Approved.class);
     }
 
     /// Makes a denied client unknown, so its next call asks again.
     ///
     /// @return false when the client was not denied
-    public boolean lift(String name) {
-        return forget(name, State.Denied.class);
+    public boolean lift(Client client) {
+        return forget(client, State.Denied.class);
     }
 
     /// Forgets every client. Calls still waiting for an answer get [Answer#CLEARED].
@@ -138,10 +155,10 @@ public final class ClientApprovals {
     /// The approved and denied clients, in the order they were decided.
     public synchronized List<Entry> entries() {
         List<Entry> entries = new ArrayList<>();
-        this.decided.forEach((name, state) -> {
+        this.decided.forEach((client, state) -> {
             switch (state) {
-                case State.Approved(Instant since) -> entries.add(new Entry(name, true, since));
-                case State.Denied(Instant since) -> entries.add(new Entry(name, false, since));
+                case State.Approved(Instant since) -> entries.add(new Entry(client, true, since));
+                case State.Denied(Instant since) -> entries.add(new Entry(client, false, since));
                 default -> {
                     // Only decisions are stored here
                 }
@@ -160,14 +177,14 @@ public final class ClientApprovals {
         this.listeners.remove(listener);
     }
 
-    private boolean forget(String name, //
+    private boolean forget(Client client, //
                            Class<? extends State> kind) {
         synchronized (this) {
-            if (kind.isInstance(this.decided.get(name)) == false) {
+            if (kind.isInstance(this.decided.get(client)) == false) {
                 return false;
             }
 
-            this.decided.remove(name);
+            this.decided.remove(client);
         }
 
         changed();
@@ -175,7 +192,7 @@ public final class ClientApprovals {
         return true;
     }
 
-    private Prompt.Responder responder(String name, //
+    private Prompt.Responder responder(Client name, //
                                        Question question) {
         return new Prompt.Responder() {
 
@@ -201,7 +218,7 @@ public final class ClientApprovals {
     }
 
     /// Stores the answer, unless the question was answered already or the list was cleared since.
-    private void decide(String name, //
+    private void decide(Client name, //
                         Question question,
                         Answer answer) {
         synchronized (this) {

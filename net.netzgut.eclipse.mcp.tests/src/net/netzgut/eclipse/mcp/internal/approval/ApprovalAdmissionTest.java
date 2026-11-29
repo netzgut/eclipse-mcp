@@ -195,21 +195,20 @@ class ApprovalAdmissionTest {
         }
 
         @Test
-        void shouldAskForAnUnnamedClientUnderItsOwnName() {
+        void shouldNotAdmitAnUnnamedClientFromAnotherAddress() {
             // ARRANGE
             ApprovalAdmissionTest.this.prompt.answer = "allow";
-            ApprovalAdmissionTest.this.admission.refusal(new Caller(Caller.UNNAMED, null, null),
+            ApprovalAdmissionTest.this.admission.refusal(new Caller(Caller.UNNAMED, null, "127.0.0.1"),
                                                          "get_problems",
                                                          context());
 
             // ACT
-            String refusal = ApprovalAdmissionTest.this.admission.refusal(new Caller(Caller.UNNAMED, null, "10.0.0.9"),
-                                                                          "build",
-                                                                          context());
+            ApprovalAdmissionTest.this.admission.refusal(new Caller(Caller.UNNAMED, null, "10.0.0.9"),
+                                                         "build",
+                                                         context());
 
             // ASSERT
-            assertNull(refusal);
-            assertEquals(1, ApprovalAdmissionTest.this.prompt.shown);
+            assertEquals(2, ApprovalAdmissionTest.this.prompt.shown);
         }
     }
 

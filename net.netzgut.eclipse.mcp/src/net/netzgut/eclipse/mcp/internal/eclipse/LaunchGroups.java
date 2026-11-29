@@ -1,6 +1,7 @@
 package net.netzgut.eclipse.mcp.internal.eclipse;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.regex.Pattern;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.ILaunchConfiguration;
+import org.eclipse.debug.core.ILaunchManager;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -26,11 +28,20 @@ public final class LaunchGroups {
     public static final String TYPE = "org.eclipse.debug.core.groups.GroupLaunchConfigurationType";
 
     private static final Pattern CHILD_ATTRIBUTE =
-        Pattern.compile("org\\.eclipse\\.debug\\.core\\.launchGroup\\.(\\d+)\\.(name|enabled)");
+        Pattern.compile("org\\.eclipse\\.debug\\.core\\.launchGroup\\.(\\d+)\\.(name|enabled|mode)");
+
+    /// The mode of a child that starts in the mode the group was started in.
+    static final String INHERIT = "inherit";
 
     /// The names of the enabled children, in the group's order.
     static List<String> children(Map<String, ?> attributes) {
+        return List.copyOf(childModes(attributes).keySet());
+    }
+
+    /// The enabled children, in the group's order, with the mode each starts in: `run`, `debug` or [#INHERIT].
+    static Map<String, String> childModes(Map<String, ?> attributes) {
         Map<Integer, String> names = new TreeMap<>();
+        Map<Integer, String> modes = new TreeMap<>();
         Set<Integer> disabled = new LinkedHashSet<>();
         for (var attribute : attributes.entrySet()) {
             Matcher matcher = CHILD_ATTRIBUTE.matcher(attribute.getKey());
@@ -41,17 +52,55 @@ public final class LaunchGroups {
             int index = Integer.parseInt(matcher.group(1));
             String value = String.valueOf(attribute.getValue());
 
-            if (matcher.group(2).equals("name")) {
-                names.put(index, value);
-            }
-            else if (Boolean.parseBoolean(value) == false) {
-                disabled.add(index);
+            switch (matcher.group(2)) {
+                case "name" -> names.put(index, value);
+                case "mode" -> modes.put(index, value);
+                default -> {
+                    if (Boolean.parseBoolean(value) == false) {
+                        disabled.add(index);
+                    }
+                }
             }
         }
 
         disabled.forEach(names::remove);
 
-        return List.copyOf(names.values());
+        Map<String, String> children = new LinkedHashMap<>();
+        names.forEach((index, name) -> children.putIfAbsent(name, modes.getOrDefault(index, INHERIT)));
+        return children;
+    }
+
+    /// The configurations a launch of `configuration` in `mode` starts in debug mode, through nested groups. A child
+    /// set to inherit starts in its group's mode, so a group started in run mode can still start a child in debug mode.
+    public static Set<String> debugMembers(ILaunchConfiguration configuration, //
+                                           String mode) throws CoreException {
+        Set<String> debug = new LinkedHashSet<>();
+        collectDebug(configuration, mode, new LinkedHashSet<>(), debug);
+        return debug;
+    }
+
+    private static void collectDebug(ILaunchConfiguration configuration, //
+                                     String mode,
+                                     Set<String> seen,
+                                     Set<String> debug) throws CoreException {
+        if (seen.add(configuration.getName() + " " + mode) == false) {
+            return;
+        }
+
+        if (isGroup(configuration) == false) {
+            if (ILaunchManager.DEBUG_MODE.equals(mode)) {
+                debug.add(configuration.getName());
+            }
+            return;
+        }
+
+        for (var child : childModes(configuration.getAttributes()).entrySet()) {
+            String childMode = INHERIT.equals(child.getValue()) ? mode : child.getValue();
+            ILaunchConfiguration found = find(child.getKey());
+            if (found != null) {
+                collectDebug(found, childMode, seen, debug);
+            }
+        }
     }
 
     /// The names of every configuration a launch of `configuration` starts, itself included, through nested groups. A

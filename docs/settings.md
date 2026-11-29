@@ -154,8 +154,9 @@ _Allow_ lets that client call tools until Eclipse closes.
 _Deny_ refuses it until Eclipse closes, without asking again.
 It's off by default.
 
-- A client is the name it gives, such as `claude-code`.
-  A client that gives no name counts as `unnamed`.
+- A client is the name it gives, such as `claude-code`, together with the address it calls from.
+  The same name from another address asks again.
+  A client that gives no name counts as `unnamed`, apart from one that calls itself `unnamed`.
 - The name is not verified.
   A process that holds the token can claim another client's name.
   So this guards against an agent working while you are away, not against a malicious one.

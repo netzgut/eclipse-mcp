@@ -136,6 +136,16 @@ public final class LaunchTool extends BaseTool {
                                        + "Server.").formatted(name, String.join(", ", refused)));
             }
 
+            if (debug == false && this.environment.settings().get().tiers().contains(Tier.DEBUG) == false) {
+                Set<String> debugMembers = LaunchGroups.debugMembers(configuration, launchMode);
+                if (debugMembers.isEmpty() == false) {
+                    throw new ToolFailure(("%s is a launch group that starts %s in debug mode, which needs the debug "
+                                           + "tier. The user can switch it on in Preferences > MCP Server.").formatted(name,
+                                                                                                                       String.join(", ",
+                                                                                                                                   debugMembers)));
+                }
+            }
+
             if (configuration.supportsMode(launchMode) == false) {
                 throw new ToolFailure("%s cannot be started in %s mode.".formatted(name, launchMode));
             }

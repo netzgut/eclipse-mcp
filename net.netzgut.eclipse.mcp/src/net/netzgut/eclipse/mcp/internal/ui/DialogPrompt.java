@@ -98,7 +98,16 @@ public final class DialogPrompt implements Prompt {
             try {
                 outcome = this.dialog.apply(item.question());
             }
-            catch (RuntimeException _) {
+            catch (VirtualMachineError e) {
+                // The next question schedules the queue again
+                synchronized (this) {
+                    this.showing = false;
+                }
+                item.responder().dismiss();
+                throw e;
+            }
+            catch (Throwable _) {
+                // Such as an SWTError for a lack of handles: without the catch no question would open again
                 outcome = Outcome.DISMISS;
             }
 

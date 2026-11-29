@@ -411,6 +411,34 @@ class ExecuteToolsTest {
         }
 
         @Test
+        void shouldRefuseAGroupThatStartsAMemberInDebugModeWithoutTheDebugTier() throws CoreException {
+            // ARRANGE
+            ILaunchConfiguration group = group("Exec Group D", "Exec Hello", "debug");
+            ExecuteToolsTest.this.settings.set(new Settings(true,
+                                                            "ws",
+                                                            "127.0.0.1",
+                                                            5189,
+                                                            EnumSet.complementOf(EnumSet.of(Tier.DEBUG)),
+                                                            List.of("Exec Group D", "Exec Hello"),
+                                                            List.of(),
+                                                            List.of(),
+                                                            false,
+                                                            false));
+            try {
+                // ACT
+                ToolFailure failure =
+                    assertThrows(ToolFailure.class,
+                                 () -> call(new LaunchTool(environment()), "{\"configuration\":\"Exec Group D\"}"));
+
+                // ASSERT
+                assertTrue(failure.getMessage().contains("starts Exec Hello in debug mode"), failure.getMessage());
+            }
+            finally {
+                group.delete();
+            }
+        }
+
+        @Test
         void shouldMarkTheLaunchesOfAGroupAsTheAgents() throws CoreException, ToolFailure {
             // ARRANGE
             ILaunchConfiguration group = group("Exec Group B", "Exec Sleeper");
@@ -948,12 +976,16 @@ class ExecuteToolsTest {
     }
 
     private ILaunchConfiguration group(String name, String child) throws CoreException {
+        return group(name, child, "inherit");
+    }
+
+    private ILaunchConfiguration group(String name, String child, String childMode) throws CoreException {
         ILaunchConfigurationWorkingCopy copy =
             this.manager.getLaunchConfigurationType(LaunchGroups.TYPE).newInstance(null, name);
         copy.setAttribute("org.eclipse.debug.core.launchGroup.0.name", child);
         copy.setAttribute("org.eclipse.debug.core.launchGroup.0.enabled", true);
         copy.setAttribute("org.eclipse.debug.core.launchGroup.0.adoptIfRunning", false);
-        copy.setAttribute("org.eclipse.debug.core.launchGroup.0.mode", "inherit");
+        copy.setAttribute("org.eclipse.debug.core.launchGroup.0.mode", childMode);
         copy.setAttribute("org.eclipse.debug.core.launchGroup.0.action", "NONE");
         return copy.doSave();
     }

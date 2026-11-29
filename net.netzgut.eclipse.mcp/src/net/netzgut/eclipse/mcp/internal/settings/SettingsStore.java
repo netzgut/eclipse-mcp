@@ -56,6 +56,15 @@ public final class SettingsStore {
         });
     }
 
+    /// Runs `action` whenever the stored tier list changes.
+    public void onTiersChanged(Runnable action) {
+        this.node.addPreferenceChangeListener(event -> {
+            if (Settings.KEY_TIERS.equals(event.getKey())) {
+                action.run();
+            }
+        });
+    }
+
     /// The tiers added since this workspace stored its tier list. They are off until the user switches them on.
     public Set<Tier> newTiers() {
         return Settings.newTiers(key -> this.node.get(key, null));

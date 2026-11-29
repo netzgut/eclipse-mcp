@@ -35,6 +35,27 @@ class LaunchGroupsTest {
     }
 
     @Test
+    void shouldReadEachChildsModeAndInheritByDefault() {
+        // ARRANGE
+        Map<String, Object> attributes = Map.of(PREFIX + "0.name",
+                                                "Server",
+                                                PREFIX + "0.enabled",
+                                                Boolean.TRUE,
+                                                PREFIX + "0.mode",
+                                                "debug",
+                                                PREFIX + "1.name",
+                                                "Client",
+                                                PREFIX + "1.enabled",
+                                                Boolean.TRUE);
+
+        // ACT
+        Map<String, String> modes = LaunchGroups.childModes(attributes);
+
+        // ASSERT
+        assertEquals(Map.of("Server", "debug", "Client", LaunchGroups.INHERIT), modes);
+    }
+
+    @Test
     void shouldLeaveOutADisabledChild() {
         // ARRANGE
         Map<String, Object> attributes = Map.of(PREFIX + "0.name",

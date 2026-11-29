@@ -34,6 +34,7 @@ import net.netzgut.eclipse.mcp.internal.settings.SecureTokenSource;
 import net.netzgut.eclipse.mcp.internal.settings.Settings;
 import net.netzgut.eclipse.mcp.internal.settings.SettingsStore;
 import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.settings.TierWatch;
 import net.netzgut.eclipse.mcp.internal.tools.TierResources;
 import net.netzgut.eclipse.mcp.internal.tools.TierTool;
 import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
@@ -327,6 +328,11 @@ public class Activator implements BundleActivator {
                                         () -> store.load().agentMayDebugUserLaunches());
         created.start();
         store.onUserLaunchDebuggingChanged(created::userLaunchesSettingChanged);
+        // Switched off, the tier refuses the tools that would undo what the agent left, so it is ended here
+        TierWatch debugTier = new TierWatch(Tier.DEBUG,
+                                            () -> store.load().tiers(),
+                                            () -> cleanUp(created, "the debug tier was switched off"));
+        store.onTiersChanged(debugTier::changed);
         this.debugger = created;
         return created;
     }
@@ -343,10 +349,18 @@ public class Activator implements BundleActivator {
             return;
         }
 
+        cleanUp(debugging, "the MCP server stopped");
+    }
+
+    /// Ends what the agent left behind in the debugger, in a job.
+    ///
+    /// @param why what made it necessary, such as "the MCP server stopped"
+    private static void cleanUp(Debugger debugging, //
+                                String why) {
         // Noted now, so a server that starts again before the job runs keeps what its agent does
         Debugger.Leftovers leftovers = debugging.leftovers();
-        Job job = Job.create("Clean up after the MCP server stopped", _ -> {
-            debugging.cleanUp(leftovers, error -> logError("Cannot clean up after the MCP server stopped", error));
+        Job job = Job.create("Clean up after " + why, _ -> {
+            debugging.cleanUp(leftovers, error -> logError("Cannot clean up after " + why, error));
             return Status.OK_STATUS;
         });
         job.setSystem(true);

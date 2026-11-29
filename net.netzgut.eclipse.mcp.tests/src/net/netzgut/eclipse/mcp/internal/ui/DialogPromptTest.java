@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.SWTError;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
@@ -80,6 +82,26 @@ class DialogPromptTest {
 
         // ASSERT
         assertEquals(List.of("claude-code dismiss"), this.answers);
+    }
+
+    @Test
+    void shouldGoOnAskingAfterADialogFailedWithAnError() {
+        // ARRANGE
+        DialogPrompt prompt = new DialogPrompt(() -> true, this.uiThread::add, question -> {
+            if (question.caller().name().equals("claude-code")) {
+                throw new SWTError(SWT.ERROR_NO_HANDLES);
+            }
+            return DialogPrompt.Outcome.ALLOW;
+        });
+        prompt.show(question("claude-code"), responder("claude-code"));
+        runUiThread();
+
+        // ACT
+        prompt.show(question("opencode"), responder("opencode"));
+        runUiThread();
+
+        // ASSERT
+        assertEquals(List.of("claude-code dismiss", "opencode allow"), this.answers);
     }
 
     @Test
