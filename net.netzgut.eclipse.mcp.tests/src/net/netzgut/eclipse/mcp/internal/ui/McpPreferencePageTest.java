@@ -69,6 +69,24 @@ class McpPreferencePageTest {
         assertTrue(valid.get(1));
     }
 
+    @Test
+    void shouldReadTheApprovalCheckbox() {
+        // ARRANGE
+        List<Boolean> asked = new ArrayList<>();
+
+        // ACT
+        List<Throwable> failures = onPage(page -> {
+            page.askBeforeNewClientsField().setSelection(true);
+            asked.add(page.entered().askBeforeNewClients());
+            page.askBeforeNewClientsField().setSelection(false);
+            asked.add(page.entered().askBeforeNewClients());
+        });
+
+        // ASSERT
+        assertEquals(List.of(), failures);
+        assertEquals(List.of(true, false), asked);
+    }
+
     /// Runs the action on a freshly built page and returns what it threw.
     private static List<Throwable> onPage(Consumer<McpPreferencePage> action) {
         Display display = PlatformUI.getWorkbench().getDisplay();

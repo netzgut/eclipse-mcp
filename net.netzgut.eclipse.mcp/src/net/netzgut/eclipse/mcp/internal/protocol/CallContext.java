@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.google.gson.JsonObject;
 
-/// What a running request can see of its caller: the request's `_meta`, progress reporting and cancellation.
+/// What a running request can see of its caller: the request's `_meta`, its remote address, progress reporting and
+/// cancellation.
 @NullMarked
 public interface CallContext {
 
@@ -30,6 +31,11 @@ public interface CallContext {
     /// Whether the client gave up on the request. A tool checks this between steps and stops early.
     boolean isCancelled();
 
+    /// The address the request came from, such as `172.17.0.2`. Absent when the transport did not tell.
+    default @Nullable String remoteAddress() {
+        return null;
+    }
+
     /// A context that hands progress notifications to `sink` as complete JSON-RPC notifications.
     ///
     /// @param meta the request's `_meta`
@@ -38,8 +44,19 @@ public interface CallContext {
     static CallContext of(RequestMeta meta, //
                           Consumer<JsonObject> sink,
                           BooleanSupplier cancelled) {
+        return of(meta, sink, cancelled, null);
+    }
+
+    /// The same, for a request from a known address.
+    ///
+    /// @param remoteAddress the address the request came from, absent when unknown
+    static CallContext of(RequestMeta meta,
+                          Consumer<JsonObject> sink,
+                          BooleanSupplier cancelled,
+                          @Nullable String remoteAddress) {
         return new StreamingCallContext(meta, //
                                         sink,
-                                        cancelled);
+                                        cancelled,
+                                        remoteAddress);
     }
 }

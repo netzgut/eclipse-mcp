@@ -65,6 +65,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
     private @Nullable Text   launchAllowlist;
     private @Nullable Button agentMayStopUserLaunches;
     private @Nullable Button agentMayDebugUserLaunches;
+    private @Nullable Button askBeforeNewClients;
     private @Nullable Text   allowedOrigins;
     private @Nullable Text   pathMappings;
 
@@ -168,6 +169,16 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         return require(this.pathMappings);
     }
 
+    /// The checkbox for asking before a new client uses the server, for tests.
+    Button askBeforeNewClientsField() {
+        return require(this.askBeforeNewClients);
+    }
+
+    /// The settings as entered, for tests.
+    Settings entered() {
+        return read();
+    }
+
     /// Whether the token field, Copy and Regenerate can be used, for tests.
     boolean tokenControlsEnabled() {
         return require(this.copyButton).isEnabled()
@@ -240,6 +251,10 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         Button mayDebug = new Button(group, SWT.CHECK);
         mayDebug.setText("The agent may debug launches I started");
         this.agentMayDebugUserLaunches = mayDebug;
+
+        Button ask = new Button(group, SWT.CHECK);
+        ask.setText("Ask before a new client uses the server, until Eclipse closes");
+        this.askBeforeNewClients = ask;
     }
 
     private void createAdvancedGroup(Composite page) {
@@ -269,6 +284,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         require(this.launchAllowlist).setText(String.join("\n", settings.launchAllowlist()));
         require(this.agentMayStopUserLaunches).setSelection(settings.agentMayStopUserLaunches());
         require(this.agentMayDebugUserLaunches).setSelection(settings.agentMayDebugUserLaunches());
+        require(this.askBeforeNewClients).setSelection(settings.askBeforeNewClients());
         require(this.allowedOrigins).setText(String.join("\n", settings.allowedOrigins()));
 
         String mappings = settings.pathMappings() //
@@ -312,7 +328,8 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
                             lines(require(this.allowedOrigins)),
                             mappings,
                             require(this.agentMayStopUserLaunches).getSelection(),
-                            require(this.agentMayDebugUserLaunches).getSelection());
+                            require(this.agentMayDebugUserLaunches).getSelection(),
+                            require(this.askBeforeNewClients).getSelection());
     }
 
     private static List<String> lines(Text text) {

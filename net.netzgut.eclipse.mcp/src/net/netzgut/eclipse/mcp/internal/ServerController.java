@@ -65,6 +65,7 @@ public final class ServerController {
     private final String                        workspace;
     private final Function<Settings, McpServer> servers;
     private final Consumer<Throwable>           errorLog;
+    private final Runnable                      onReset;
     private final List<Consumer<Status>>        listeners = new CopyOnWriteArrayList<>();
 
     private @Nullable McpHttpTransport transport;
@@ -82,11 +83,24 @@ public final class ServerController {
                             String workspace,
                             Function<Settings, McpServer> servers,
                             Consumer<Throwable> errorLog) {
+        this(tokens, home, workspace, servers, errorLog, () -> {
+        });
+    }
+
+    /// @param onReset runs when the user stops the server or the token is replaced, such as to forget approved
+    ///            clients
+    public ServerController(TokenSource tokens,
+                            Path home,
+                            String workspace,
+                            Function<Settings, McpServer> servers,
+                            Consumer<Throwable> errorLog,
+                            Runnable onReset) {
         this.tokens = tokens;
         this.home = home;
         this.workspace = workspace;
         this.servers = servers;
         this.errorLog = errorLog;
+        this.onReset = onReset;
     }
 
     /// Makes the server match the settings and returns the new status.
@@ -188,6 +202,7 @@ public final class ServerController {
     /// Replaces the token, then applies the settings, so a running server and the handout file use the new one.
     public synchronized Status regenerateToken(Settings settings) throws TokenSource.TokenException {
         this.tokens.regenerate();
+        reset();
         return apply(settings);
     }
 
@@ -208,6 +223,7 @@ public final class ServerController {
     public synchronized Status stopServing() {
         stopTransport();
         deleteHandouts(null);
+        reset();
         return publish(new Status.Stopped());
     }
 
@@ -316,6 +332,16 @@ public final class ServerController {
         }
     }
 
+    /// Runs [#onReset]. A failure is logged and changes nothing else.
+    private void reset() {
+        try {
+            this.onReset.run();
+        }
+        catch (RuntimeException e) {
+            this.errorLog.accept(e);
+        }
+    }
+
     /// Whether the server runs on an operating system: macOS and Linux. Path mapping assumes `/` paths.
     static boolean isSupported(String osName) {
         return osName.toLowerCase(Locale.ROOT).startsWith("windows") == false;
@@ -325,6 +351,7 @@ public final class ServerController {
     private void replaceToken() {
         try {
             this.tokens.regenerate();
+            reset();
         }
 
         catch (TokenSource.TokenException e) {

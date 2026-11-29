@@ -66,6 +66,7 @@ class SettingsTest {
                                              List.of("http://localhost:6274"),
                                              List.of(new PathMapping("/workspace", "/Users/me/ws")),
                                              true,
+                                             true,
                                              true);
             Map<String, String> stored = settings.toPreferences();
 

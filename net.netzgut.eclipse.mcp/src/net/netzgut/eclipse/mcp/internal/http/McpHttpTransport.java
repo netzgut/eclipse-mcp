@@ -249,7 +249,8 @@ public final class McpHttpTransport implements AutoCloseable {
         CallContext context = CallContext.of(request.meta(), //
                                              _ -> {
                                              },
-                                             () -> false);
+                                             () -> false,
+                                             remoteAddress(exchange));
         sendJson(exchange, this.server.handle(request, context));
     }
 
@@ -269,7 +270,8 @@ public final class McpHttpTransport implements AutoCloseable {
             try {
                 CallContext context = CallContext.of(request.meta(), //
                                                      events::send,
-                                                     events::isBroken);
+                                                     events::isBroken,
+                                                     remoteAddress(exchange));
                 Reply reply = this.server.handle(request, context);
                 events.finish(reply.body());
             }
@@ -279,6 +281,16 @@ public final class McpHttpTransport implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /// The IP address the request came from, absent when the connection does not tell.
+    private static @Nullable String remoteAddress(HttpExchange exchange) {
+        InetSocketAddress remote = exchange.getRemoteAddress();
+        if (remote == null || remote.getAddress() == null) {
+            return null;
+        }
+
+        return remote.getAddress().getHostAddress();
     }
 
     /// Checks the stream for a stalled write every second. Absent when the transport is closing.

@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +46,7 @@ class ServerControllerTest {
     private final MemoryTokens     tokens = new MemoryTokens();
     private final List<Throwable>  errors = new ArrayList<>();
     private final AtomicInteger    starts = new AtomicInteger();
+    private final AtomicInteger    resets = new AtomicInteger();
     private final ServerController controller;
 
     ServerControllerTest(@TempDir Path home) {
@@ -52,7 +54,7 @@ class ServerControllerTest {
         this.controller = new ServerController(this.tokens, home, WORKSPACE, settings -> {
             this.starts.incrementAndGet();
             return new McpServer(new Implementation("test", "1"), null, List::of, ResourceCatalog.NONE);
-        }, this.errors::add);
+        }, this.errors::add, this.resets::incrementAndGet);
     }
 
     @AfterEach
@@ -238,6 +240,60 @@ class ServerControllerTest {
 
         // ASSERT
         assertTrue(Files.exists(Handout.path(this.home, "ws")));
+    }
+
+    @Nested
+    class Resets {
+
+        @Test
+        void shouldResetWhenTheUserStopsTheServer() {
+            // ARRANGE
+            controller.apply(settings(true, "ws", freePort()));
+
+            // ACT
+            controller.stopServing();
+
+            // ASSERT
+            assertEquals(1, resets.get());
+        }
+
+        @Test
+        void shouldResetWhenTheTokenIsRegenerated() throws TokenSource.TokenException {
+            // ARRANGE
+            Settings settings = settings(true, "ws", freePort());
+            controller.apply(settings);
+
+            // ACT
+            controller.regenerateToken(settings);
+
+            // ASSERT
+            assertEquals(1, resets.get());
+        }
+
+        @Test
+        void shouldResetWhenThePortIsTaken() throws IOException {
+            // ARRANGE
+            try (ServerSocket taken = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+
+                // ACT
+                controller.apply(settings(true, "ws", taken.getLocalPort()));
+            }
+
+            // ASSERT
+            assertEquals(1, resets.get());
+        }
+
+        @Test
+        void shouldNotResetWhenEclipseShutsDown() {
+            // ARRANGE
+            controller.apply(settings(true, "ws", freePort()));
+
+            // ACT
+            controller.stop();
+
+            // ASSERT
+            assertEquals(0, resets.get());
+        }
     }
 
     @Test

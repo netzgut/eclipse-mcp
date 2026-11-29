@@ -56,7 +56,7 @@ class McpHttpTransportTest {
     void start() throws IOException {
         McpServer server = new McpServer(new Implementation("test", "1"),
                                          null,
-                                         () -> List.of(new ProgressTool(), new WaitingTool()),
+                                         () -> List.of(new ProgressTool(), new WaitingTool(), new RemoteTool()),
                                          ResourceCatalog.NONE);
         TransportConfig config = new TransportConfig(InetAddress.getLoopbackAddress(),
                                                      0,
@@ -199,7 +199,7 @@ class McpHttpTransportTest {
             assertEquals(200, response.status());
             assertEquals("application/json", response.header("Content-Type"));
             JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
-            assertEquals(2, body.getAsJsonObject("result").getAsJsonArray("tools").size());
+            assertEquals(3, body.getAsJsonObject("result").getAsJsonArray("tools").size());
         }
 
         @Test
@@ -294,6 +294,20 @@ class McpHttpTransportTest {
             assertTrue(methodsOrResult.subList(0, methodsOrResult.size() - 1).stream()
                                       .allMatch("notifications/progress"::equals),
                        methodsOrResult.toString());
+        }
+
+        @Test
+        void shouldTellTheToolWhereTheRequestCameFrom() throws IOException {
+            // ARRANGE
+            RawHttp request = validRequest("tools/call", "remote", "{\"name\":\"remote\"}");
+            request.header("Accept", STREAMING_ACCEPT);
+
+            // ACT
+            RawHttp.Response response = request.send(McpHttpTransportTest.this.port);
+
+            // ASSERT
+            String loopback = InetAddress.getLoopbackAddress().getHostAddress();
+            assertTrue(response.body().contains("\"text\":\"" + loopback + "\""), response.body());
         }
     }
 
@@ -511,6 +525,20 @@ class McpHttpTransportTest {
             context.progress(1, 2.0, "half");
             context.progress(2, 2.0, "done");
             return ToolResult.of("done", null);
+        }
+    }
+
+    /// Answers with the address the request came from.
+    private static final class RemoteTool implements Tool {
+
+        @Override
+        public ToolDefinition definition() {
+            return new ToolDefinition("remote", null, "Names the caller's address.", emptySchema(), null, null);
+        }
+
+        @Override
+        public ToolResult call(JsonObject arguments, CallContext context) {
+            return ToolResult.of(String.valueOf(context.remoteAddress()), null);
         }
     }
 

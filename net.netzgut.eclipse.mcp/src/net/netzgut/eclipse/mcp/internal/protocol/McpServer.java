@@ -65,6 +65,7 @@ public final class McpServer {
     private final Consumer<Throwable> errorLog;
     private final Semaphore           toolCallSlots;
     private final int                 maxRunningToolCalls;
+    private final Admission           admission;
 
     /// A server without an observer.
     public McpServer(Implementation serverInfo,
@@ -106,7 +107,43 @@ public final class McpServer {
              resources,
              observer,
              errorLog,
+             Admission.OPEN);
+    }
+
+    /// @param admission decides whether a tool call or a resource read may run
+    public McpServer(Implementation serverInfo,
+                     @Nullable String instructions,
+                     ToolCatalog tools,
+                     ResourceCatalog resources,
+                     Observer observer,
+                     Consumer<Throwable> errorLog,
+                     Admission admission) {
+        this(serverInfo, //
+             instructions,
+             tools,
+             resources,
+             observer,
+             errorLog,
+             admission,
              MAX_RUNNING_TOOL_CALLS);
+    }
+
+    /// A server that lets every request run and runs at most `maxRunningToolCalls` tool calls at once.
+    McpServer(Implementation serverInfo,
+              @Nullable String instructions,
+              ToolCatalog tools,
+              ResourceCatalog resources,
+              Observer observer,
+              Consumer<Throwable> errorLog,
+              int maxRunningToolCalls) {
+        this(serverInfo, //
+             instructions,
+             tools,
+             resources,
+             observer,
+             errorLog,
+             Admission.OPEN,
+             maxRunningToolCalls);
     }
 
     /// A server that runs at most `maxRunningToolCalls` tool calls at once. Further calls get a busy answer.
@@ -116,8 +153,10 @@ public final class McpServer {
               ResourceCatalog resources,
               Observer observer,
               Consumer<Throwable> errorLog,
+              Admission admission,
               int maxRunningToolCalls) {
         this.errorLog = errorLog;
+        this.admission = admission;
         this.toolCallSlots = new Semaphore(maxRunningToolCalls);
         this.maxRunningToolCalls = maxRunningToolCalls;
         this.serverInfo = serverInfo;
@@ -166,9 +205,18 @@ public final class McpServer {
                 case "tools/call" -> complete(id, callTool(params, context, trace));
                 case "resources/list" -> cacheable(id, listResources(params), LIST_TTL_MS);
                 case "resources/templates/list" -> cacheable(id, listTemplates(params), LIST_TTL_MS);
-                case "resources/read" -> cacheable(id, readResource(params), READ_TTL_MS);
+                case "resources/read" -> cacheable(id, readResource(params, context), READ_TTL_MS);
                 default -> unknownMethod(id, request.method(), trace);
             };
+        }
+        catch (Refused e) {
+            failed(trace, e.getMessage());
+
+            return Reply.error(id, //
+                               ErrorCode.INVALID_REQUEST,
+                               e.getMessage(),
+                               null,
+                               Reply.OK);
         }
         catch (InvalidParams e) {
             failed(trace, e.getMessage());
@@ -272,7 +320,13 @@ public final class McpServer {
         ToolResult result;
         long start = System.nanoTime();
         JsonObject timings;
-        if (this.toolCallSlots.tryAcquire()) {
+        // Before a slot is taken, so a call waiting for approval holds none
+        String refusal = this.admission.refusal(Caller.of(context), name, context);
+        if (refusal != null) {
+            result = ToolResult.error(refusal);
+            timings = CallTimings.end(System.nanoTime() - start);
+        }
+        else if (this.toolCallSlots.tryAcquire()) {
             CallTimings.begin();
             try {
                 result = tool.call(arguments, context);
@@ -331,8 +385,13 @@ public final class McpServer {
                     ResourceCatalog.Template::toJson);
     }
 
-    private JsonObject readResource(JsonObject params) throws InvalidParams {
+    private JsonObject readResource(JsonObject params, //
+                                    CallContext context) throws InvalidParams, Refused {
         String uri = requireString(params, "uri");
+        String refusal = this.admission.refusal(Caller.of(context), uri, context);
+        if (refusal != null) {
+            throw new Refused(refusal);
+        }
         ResourceCatalog.Contents contents = this.resources.read(uri);
         if (contents == null) {
             JsonObject data = new JsonObject();
@@ -395,6 +454,19 @@ public final class McpServer {
     }
 
     /// Ends a method early with a JSON-RPC invalid params error.
+    /// A request the [Admission] refused.
+    private static final class Refused extends Exception {
+
+        private static final long serialVersionUID = 1L;
+
+        Refused(String message) {
+            super(message,
+                  null, //
+                  false,
+                  false);
+        }
+    }
+
     private static final class InvalidParams extends Exception {
 
         private static final long serialVersionUID = 1L;

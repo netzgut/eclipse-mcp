@@ -16,15 +16,18 @@ final class StreamingCallContext implements CallContext {
     private final RequestMeta          meta;
     private final Consumer<JsonObject> sink;
     private final BooleanSupplier      cancelled;
+    private final @Nullable String     remoteAddress;
 
     private double lastProgress = Double.NEGATIVE_INFINITY;
 
-    StreamingCallContext(RequestMeta meta, //
+    StreamingCallContext(RequestMeta meta,
                          Consumer<JsonObject> sink,
-                         BooleanSupplier cancelled) {
+                         BooleanSupplier cancelled,
+                         @Nullable String remoteAddress) {
         this.meta = meta;
         this.sink = sink;
         this.cancelled = cancelled;
+        this.remoteAddress = remoteAddress;
     }
 
     @Override
@@ -48,6 +51,11 @@ final class StreamingCallContext implements CallContext {
     @Override
     public boolean isCancelled() {
         return this.cancelled.getAsBoolean();
+    }
+
+    @Override
+    public @Nullable String remoteAddress() {
+        return this.remoteAddress;
     }
 
     private static JsonObject notification(JsonPrimitive token,

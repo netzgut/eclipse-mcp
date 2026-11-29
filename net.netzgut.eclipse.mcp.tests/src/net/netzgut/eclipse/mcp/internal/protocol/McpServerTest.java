@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -372,6 +373,142 @@ class McpServerTest {
             JsonObject error = reply.body().getAsJsonObject("error");
             assertEquals(ErrorCode.INVALID_PARAMS.code(), error.get("code").getAsInt());
             assertEquals("eclipse://nothing", error.getAsJsonObject("data").get("uri").getAsString());
+        }
+    }
+
+    @Nested
+    class Admissions {
+
+        private final List<String> asked = new ArrayList<>();
+
+        @ParameterizedTest
+        @CsvSource(textBlock = """
+            server/discover
+            tools/list
+            resources/list
+            resources/templates/list
+            """)
+        void shouldNotAskForAList(String method) {
+            // ARRANGE
+            McpServer guarded = guarded((caller, target, _) -> {
+                asked.add(target);
+                return "refused";
+            });
+
+            // ACT
+            Reply reply = guarded.handle(TestRequests.request(method, "{}"), context(method));
+
+            // ASSERT
+            assertTrue(reply.body().has("result"), reply.body().toString());
+            assertEquals(List.of(), asked);
+        }
+
+        @Test
+        void shouldAnswerARefusedToolCallWithAnErrorResult() {
+            // ARRANGE
+            McpServer guarded = guarded((caller, target, _) -> {
+                asked.add(caller.name() + " " + target);
+                return "Approval for test-client is pending in Eclipse. Retry the call.";
+            });
+            McpRequest request = TestRequests.request("tools/call", "{\"name\":\"echo\",\"arguments\":{}}");
+
+            // ACT
+            Reply reply = guarded.handle(request, context("tools/call"));
+
+            // ASSERT
+            JsonObject result = reply.body().getAsJsonObject("result");
+            assertTrue(result.get("isError").getAsBoolean());
+            assertEquals("Approval for test-client is pending in Eclipse. Retry the call.", text(result));
+            assertEquals(List.of("test-client echo"), asked);
+        }
+
+        @Test
+        void shouldAnswerARefusedResourceReadWithAnInvalidRequest() {
+            // ARRANGE
+            McpServer guarded = guarded((_, _, _) -> "refused");
+            McpRequest request = TestRequests.request("resources/read", "{\"uri\":\"eclipse://editor/active\"}");
+
+            // ACT
+            Reply reply = guarded.handle(request, context("resources/read"));
+
+            // ASSERT
+            assertEquals(ErrorCode.INVALID_REQUEST.code(), errorCode(reply));
+        }
+
+        @Test
+        void shouldRunAToolCallItAdmits() {
+            // ARRANGE
+            McpServer guarded = guarded(Admission.OPEN);
+            McpRequest request = TestRequests.request("tools/call", "{\"name\":\"echo\",\"arguments\":{}}");
+
+            // ACT
+            Reply reply = guarded.handle(request, context("tools/call"));
+
+            // ASSERT
+            assertFalse(reply.body().getAsJsonObject("result").get("isError").getAsBoolean());
+        }
+
+        @Test
+        void shouldHoldNoSlotWhileACallWaitsForAdmission() throws InterruptedException {
+            // ARRANGE
+            CountDownLatch waiting = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            AtomicInteger calls = new AtomicInteger();
+            McpServer limited = new McpServer(SERVER_INFO,
+                                              null,
+                                              () -> List.of(new EchoTool()),
+                                              RESOURCES,
+                                              McpServer.Observer.NONE,
+                                              _ -> {
+                                              },
+                                              (_, _, _) -> {
+                                                  if (calls.incrementAndGet() == 1) {
+                                                      waiting.countDown();
+                                                      awaitQuietly(release);
+                                                  }
+                                                  return null;
+                                              },
+                                              1);
+            McpRequest first = TestRequests.request("tools/call", "{\"name\":\"echo\",\"arguments\":{}}");
+            Thread held = Thread.ofVirtual().start(() -> limited.handle(first, context("tools/call")));
+            assertTrue(waiting.await(10, TimeUnit.SECONDS));
+
+            // ACT
+            McpRequest second = TestRequests.request("tools/call", "{\"name\":\"echo\",\"arguments\":{}}");
+            Reply reply = limited.handle(second, context("tools/call"));
+
+            // ASSERT
+            release.countDown();
+            held.join();
+            assertFalse(reply.body().getAsJsonObject("result").get("isError").getAsBoolean(), reply.body().toString());
+        }
+
+        private McpServer guarded(Admission admission) {
+            return new McpServer(SERVER_INFO,
+                                 null,
+                                 () -> List.of(new EchoTool()),
+                                 RESOURCES,
+                                 McpServer.Observer.NONE,
+                                 _ -> {
+                                 },
+                                 admission);
+        }
+
+        private static CallContext context(String method) {
+            McpRequest request = TestRequests.request(method, "{}");
+            return CallContext.of(request.meta(), //
+                                  _ -> {
+                                  },
+                                  () -> false);
+        }
+
+        private static void awaitQuietly(CountDownLatch latch) {
+            try {
+                latch.await(10, TimeUnit.SECONDS);
+            }
+            catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

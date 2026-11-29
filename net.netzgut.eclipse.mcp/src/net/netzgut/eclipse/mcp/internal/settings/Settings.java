@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 /// @param pathMappings client to host prefixes that win over inferred ones
 /// @param agentMayStopUserLaunches whether the agent may terminate launches the user started
 /// @param agentMayDebugUserLaunches whether the agent may debug launches the user started
+/// @param askBeforeNewClients whether a client's first tool call needs the user's approval in Eclipse
 @NullMarked
 public record Settings(boolean enabled,
                        String label,
@@ -40,7 +41,8 @@ public record Settings(boolean enabled,
                        List<String> allowedOrigins,
                        List<PathMapping> pathMappings,
                        boolean agentMayStopUserLaunches,
-                       boolean agentMayDebugUserLaunches) {
+                       boolean agentMayDebugUserLaunches,
+                       boolean askBeforeNewClients) {
 
     public static final String DEFAULT_BIND_ADDRESS = "127.0.0.1";
     public static final int DEFAULT_PORT = 5189;
@@ -56,6 +58,7 @@ public record Settings(boolean enabled,
     static final String KEY_PATH_MAPPINGS = "pathMappings";
     static final String KEY_AGENT_MAY_STOP_USER_LAUNCHES = "agentMayStopUserLaunches";
     static final String KEY_AGENT_MAY_DEBUG_USER_LAUNCHES = "agentMayDebugUserLaunches";
+    static final String KEY_ASK_BEFORE_NEW_CLIENTS = "askBeforeNewClients";
 
     /// The tiers that existed when the tier list was stored. A tier added later stays off in a workspace with a stored
     /// list, until the user switches it on.
@@ -82,6 +85,30 @@ public record Settings(boolean enabled,
         pathMappings = List.copyOf(pathMappings);
     }
 
+    /// Settings that do not ask before a new client uses the server.
+    public Settings(boolean enabled,
+                    String label,
+                    String bindAddress,
+                    int port,
+                    Set<Tier> tiers,
+                    List<String> launchAllowlist,
+                    List<String> allowedOrigins,
+                    List<PathMapping> pathMappings,
+                    boolean agentMayStopUserLaunches,
+                    boolean agentMayDebugUserLaunches) {
+        this(enabled,
+             label,
+             bindAddress,
+             port,
+             tiers,
+             launchAllowlist,
+             allowedOrigins,
+             pathMappings,
+             agentMayStopUserLaunches,
+             agentMayDebugUserLaunches,
+             false);
+    }
+
     /// The settings of a workspace nobody configured: off, loopback, port 5189, all tiers, every launch allowed.
     public static Settings defaults(String workspaceName) {
         return new Settings(false,
@@ -92,6 +119,7 @@ public record Settings(boolean enabled,
                             DEFAULT_LAUNCH_ALLOWLIST,
                             List.of(),
                             List.of(),
+                            false,
                             false,
                             false);
     }
@@ -117,7 +145,8 @@ public record Settings(boolean enabled,
                             lines(preferences.apply(KEY_ALLOWED_ORIGINS), List.of()),
                             mappings(preferences.apply(KEY_PATH_MAPPINGS)),
                             Boolean.parseBoolean(preferences.apply(KEY_AGENT_MAY_STOP_USER_LAUNCHES)),
-                            Boolean.parseBoolean(preferences.apply(KEY_AGENT_MAY_DEBUG_USER_LAUNCHES)));
+                            Boolean.parseBoolean(preferences.apply(KEY_AGENT_MAY_DEBUG_USER_LAUNCHES)),
+                            Boolean.parseBoolean(preferences.apply(KEY_ASK_BEFORE_NEW_CLIENTS)));
     }
 
     /// The tiers added since the tier list was stored. They are off, because the stored list does not name them. Empty
@@ -154,7 +183,7 @@ public record Settings(boolean enabled,
                                            .map(PathMapping::format) //
                                            .collect(Collectors.joining(LINE_SEPARATOR));
 
-        Map<String, String> values = LinkedHashMap.newLinkedHashMap(11);
+        Map<String, String> values = LinkedHashMap.newLinkedHashMap(12);
         values.put(KEY_ENABLED, Boolean.toString(this.enabled));
         values.put(KEY_LABEL, this.label);
         values.put(KEY_BIND_ADDRESS, this.bindAddress);
@@ -166,6 +195,7 @@ public record Settings(boolean enabled,
         values.put(KEY_PATH_MAPPINGS, mappings);
         values.put(KEY_AGENT_MAY_STOP_USER_LAUNCHES, Boolean.toString(this.agentMayStopUserLaunches));
         values.put(KEY_AGENT_MAY_DEBUG_USER_LAUNCHES, Boolean.toString(this.agentMayDebugUserLaunches));
+        values.put(KEY_ASK_BEFORE_NEW_CLIENTS, Boolean.toString(this.askBeforeNewClients));
         return values;
     }
 
@@ -233,7 +263,8 @@ public record Settings(boolean enabled,
                             this.allowedOrigins,
                             this.pathMappings,
                             this.agentMayStopUserLaunches,
-                            this.agentMayDebugUserLaunches);
+                            this.agentMayDebugUserLaunches,
+                            this.askBeforeNewClients);
     }
 
     /// A copy with `tiers` added to the enabled tiers.
@@ -250,7 +281,8 @@ public record Settings(boolean enabled,
                             this.allowedOrigins,
                             this.pathMappings,
                             this.agentMayStopUserLaunches,
-                            this.agentMayDebugUserLaunches);
+                            this.agentMayDebugUserLaunches,
+                            this.askBeforeNewClients);
     }
 
     private static boolean isIpLiteral(String address) {
