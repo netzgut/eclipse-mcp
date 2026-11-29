@@ -1,5 +1,7 @@
 package net.netzgut.eclipse.mcp.internal.tools;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -118,9 +120,30 @@ public final class Arguments {
         return List.of();
     }
 
+    /// An array of objects with string properties, empty when absent. A `null` property is left out.
+    public List<Map<String, String>> objects(String name) {
+        if (present(name) instanceof JsonArray array) {
+            return array.asList() //
+                        .stream() //
+                        .map(item -> strings(item.getAsJsonObject())) //
+                        .toList();
+        }
+
+        return List.of();
+    }
+
     /// Whether the call passed a value for `name`. An empty array counts as passed.
     public boolean has(String name) {
         return present(name) != null;
+    }
+
+    private static Map<String, String> strings(JsonObject object) {
+        Map<String, String> strings = new LinkedHashMap<>();
+        object.entrySet()
+              .stream()
+              .filter(entry -> entry.getValue().isJsonNull() == false)
+              .forEach(entry -> strings.put(entry.getKey(), entry.getValue().getAsString()));
+        return Collections.unmodifiableMap(strings);
     }
 
     private @Nullable JsonElement present(String name) {

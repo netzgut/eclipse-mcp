@@ -661,6 +661,222 @@ class EditToolsTest {
     }
 
     @Nested
+    class ChangeSignature {
+
+        private static final String SHOP = """
+            package com.example;
+
+            class Shop {
+
+                int total(int price, int count) {
+                    return price * count;
+                }
+
+                void log(String message, int level) {
+                    System.out.println(message);
+                }
+
+                int size() {
+                    return 2;
+                }
+
+                int order() {
+                    log("order", 1);
+                    return total(3, 4);
+                }
+            }
+            """;
+
+        private static final String DISCOUNT = """
+            package com.example;
+
+            class Discount extends Shop {
+
+                @Override
+                int total(int price, int count) {
+                    return price * count - 1;
+                }
+            }
+            """;
+
+        @BeforeEach
+        void writeShop() throws CoreException {
+            project().write("com/example/Shop.java", SHOP);
+            project().write("com/example/Discount.java", DISCOUNT);
+        }
+
+        @Test
+        void shouldReorderAndRenameWithEveryCallerAndOverride() throws ToolFailure, IOException {
+            // ACT
+            call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                 """
+                 {"symbol":"com.example.Shop#total(int, int)",
+                  "parameters":[{"from":"count","name":"quantity"},{"from":"price"}]}
+                 """);
+
+            // ASSERT
+            String shop = disk("Shop.java");
+            assertTrue(shop.contains("int total(int quantity, int price) {"), shop);
+            assertTrue(shop.contains("return price * quantity;"), shop);
+            assertTrue(shop.contains("return total(4, 3);"), shop);
+            String discount = disk("Discount.java");
+            assertTrue(discount.contains("int total(int quantity, int price) {"), discount);
+        }
+
+        @Test
+        void shouldRemoveAParameter() throws ToolFailure, IOException {
+            // ACT
+            call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Shop#log\",\"parameters\":[{\"from\":\"message\"}]}");
+
+            // ASSERT
+            String shop = disk("Shop.java");
+            assertTrue(shop.contains("void log(String message) {"), shop);
+            assertTrue(shop.contains("log(\"order\");"), shop);
+        }
+
+        @Test
+        void shouldPassTheDefaultOfAnAddedParameterAtEveryCall() throws ToolFailure, IOException {
+            // ACT
+            call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                 """
+                 {"symbol":"com.example.Shop#total(int, int)",
+                  "parameters":[{"from":"price"},{"from":"count"},
+                                {"name":"locale","type":"java.util.Locale","default":"java.util.Locale.ROOT"}]}
+                 """);
+
+            // ASSERT
+            String shop = disk("Shop.java");
+            assertTrue(shop.contains("int total(int price, int count, Locale locale) {"), shop);
+            assertTrue(shop.contains("import java.util.Locale;"), shop);
+            assertTrue(shop.contains("return total(3, 4, java.util.Locale.ROOT);"), shop);
+            assertTrue(disk("Discount.java").contains("int total(int price, int count, Locale locale) {"),
+                       disk("Discount.java"));
+        }
+
+        @Test
+        void shouldChangeTheReturnType() throws ToolFailure, IOException {
+            // ACT
+            call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Shop#size\",\"returnType\":\"long\"}");
+
+            // ASSERT
+            assertTrue(disk("Shop.java").contains("long size() {"), disk("Shop.java"));
+        }
+
+        @Test
+        void shouldPassOnEclipsesRefusalOfAReturnTypeACallerCannotTake() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Shop#total(int, int)\",\"returnType\":\"long\","
+                                                                                       + "\"acceptWarnings\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("cannot convert from long to int"), failure.getMessage());
+            assertEquals(SHOP, disk("Shop.java"));
+        }
+
+        @Test
+        void shouldChangeTheVisibility() throws ToolFailure, IOException {
+            // ACT
+            call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Shop#log\",\"visibility\":\"private\"}");
+
+            // ASSERT
+            assertTrue(disk("Shop.java").contains("private void log(String message, int level) {"),
+                       disk("Shop.java"));
+        }
+
+        @Test
+        void shouldLeaveADeprecatedDelegate() throws ToolFailure, IOException {
+            // ACT
+            call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                 """
+                 {"symbol":"com.example.Shop#log","keepDelegate":true,
+                  "parameters":[{"from":"message"}]}
+                 """);
+
+            // ASSERT
+            String shop = disk("Shop.java");
+            assertTrue(shop.contains("void log(String message) {"), shop);
+            assertTrue(shop.contains("void log(String message, int level) {"), shop);
+            assertTrue(shop.contains("@deprecated"), shop);
+            assertTrue(shop.contains("log(message);"), shop);
+        }
+
+        @Test
+        void shouldPreviewWithoutChangingAnything() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(new ChangeSignatureTool(EditToolsTest.this.environment),
+                                           "{\"symbol\":\"com.example.Shop#log\",\"parameters\":[{\"from\":\"message\"}],"
+                                                                                                    + "\"preview\":true}");
+
+            // ASSERT
+            assertTrue(diff(result, "Shop.java").contains("+        log(\"order\");"), result.toString());
+            assertEquals(SHOP, disk("Shop.java"));
+        }
+
+        @Test
+        void shouldRefuseAnUnknownParameter() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Shop#log\",\"parameters\":[{\"from\":\"text\"}]}"));
+
+            // ASSERT
+            assertEquals("log has no parameter text. Its parameters are message, level.", failure.getMessage());
+            assertEquals(SHOP, disk("Shop.java"));
+        }
+
+        @Test
+        void shouldRefuseACallThatChangesNothing() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                                        """
+                                        {"symbol":"com.example.Shop#log",
+                                         "parameters":[{"from":"message"},{"from":"level","name":"level"}]}
+                                        """));
+
+            // ASSERT
+            assertTrue(failure.getMessage().startsWith("The call changes nothing"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseAReturnTypeForAConstructor() throws CoreException {
+            // ARRANGE
+            project().write("com/example/Box.java", "package com.example;\n\nclass Box {\n\n    Box(int size) {\n    }\n}\n");
+
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Box#Box(int)\",\"returnType\":\"int\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("constructor, which has no return type"), failure.getMessage());
+        }
+
+        @Test
+        void shouldPassOnEclipsesRefusalOfAnOverridingMethod() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new ChangeSignatureTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Discount#total(int, int)\",\"visibility\":\"public\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().startsWith("Eclipse refuses the change of signature"), failure.getMessage());
+            assertTrue(failure.getMessage().contains("com.example.Shop"), failure.getMessage());
+            assertEquals(DISCOUNT, disk("Discount.java"));
+        }
+    }
+
+    @Nested
     class OrganizeImports {
 
         @Test

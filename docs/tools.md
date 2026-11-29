@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 39 tools in five tiers.
+The server offers 40 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -300,6 +300,29 @@ Inlines a method, a local variable or a constant at every use, and removes its d
 - `keepDeclaration: true` keeps a method or constant, such as one also used outside the workspace.
   A local variable is always removed.
 - A recursive method cannot be inlined.
+
+### `change_signature`
+
+Changes the parameters, return type or visibility of a method or constructor.
+Every caller and overriding method follows.
+
+- `parameters` is the full new parameter list, in the new order.
+  - `{"from": "price"}` keeps a parameter.
+  - `{"from": "price", "name": "unitPrice", "type": "long"}` renames it or changes its type.
+  - `{"name": "locale", "type": "java.util.Locale", "default": "java.util.Locale.ROOT"}` adds a parameter.
+    Every caller passes `default`.
+    A full type name is imported in the declaration.
+  - An old parameter that is not listed is removed.
+- `returnType` changes the return type.
+  Callers are not adapted.
+  A return type that a caller cannot take, such as `long` assigned to an `int`, is refused by Eclipse.
+- `visibility` is `public`, `protected`, `package` or `private`.
+- `keepDelegate: true` keeps the old signature as a deprecated method that calls the new one.
+- A call that changes nothing is refused.
+- A method that overrides another is refused by Eclipse.
+  Change the method it overrides instead.
+
+Renaming the method is `rename_symbol`'s job.
 
 ### `organize_imports`
 

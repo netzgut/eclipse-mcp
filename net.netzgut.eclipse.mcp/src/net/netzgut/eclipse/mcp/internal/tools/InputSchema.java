@@ -21,8 +21,9 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 /// A tool's input schema, written as JSON Schema and checked against the arguments of each call.
 ///
 /// Supports a flat subset: an object with `properties`, `required` and `additionalProperties: false`. A property is a
-/// `string`, `integer`, `boolean` or an `array` of strings, with `enum`, `minimum` and `maximum`. [#parse] rejects any
-/// other keyword, so a schema cannot promise a check that does not run.
+/// `string`, `integer`, `boolean` or an `array`, with `enum`, `minimum` and `maximum`. An array holds strings, or
+/// objects whose properties are all strings. [#parse] rejects any other keyword, so a schema cannot promise a check that
+/// does not run.
 @NullMarked
 public final class InputSchema {
 
@@ -50,7 +51,7 @@ public final class InputSchema {
                                                                  "boolean",
                                                                  "true or false",
                                                                  "array",
-                                                                 "an array of strings");
+                                                                 "an array");
 
     private final JsonObject  json;
     private final JsonObject  properties;
@@ -156,12 +157,16 @@ public final class InputSchema {
             case "string" -> isString(value);
             case "boolean" -> isBoolean(value);
             case "integer" -> isInteger(value);
-            case "array" -> isStringArray(value);
+            case "array" -> value instanceof JsonArray;
             default -> false;
         };
 
         if (typeMatches == false) {
             return name + " must be " + TYPE_NAMES.getOrDefault(type, "of a supported type");
+        }
+
+        if (value instanceof JsonArray array && property.get("items") instanceof JsonObject items) {
+            return checkItems(name, items, array);
         }
 
         if (property.get("enum") instanceof JsonArray allowed && allowed.contains(value) == false) {
@@ -214,9 +219,87 @@ public final class InputSchema {
                 "property " + name + " may only use the format int64, on an integer");
 
         if ("array".equals(type)) {
-            require(property.get("items") instanceof JsonObject items && "string".equals(string(items.get("type"))),
-                    "array property " + name + " must have string items");
+            require(property.get("items") instanceof JsonObject, "array property " + name + " must declare its items");
+            checkItemSchema(name, property.getAsJsonObject("items"));
         }
+    }
+
+    /// An array's items: strings, or objects whose properties are all strings.
+    private static void checkItemSchema(String name, //
+                                        JsonObject items) {
+        String type = string(items.get("type"));
+        if ("string".equals(type)) {
+            return;
+        }
+
+        require("object".equals(type), "array property " + name + " must have string or object items");
+        checkKeywords(items, OBJECT_KEYWORDS, "the items of " + name);
+        require(items.get("additionalProperties") instanceof JsonPrimitive additional
+                && additional.isBoolean()
+                && additional.getAsBoolean() == false,
+                "the items of " + name + " must set additionalProperties to false");
+        require(items.get("properties") instanceof JsonObject, "the items of " + name + " must declare properties");
+
+        JsonObject properties = items.getAsJsonObject("properties");
+        for (Map.Entry<String, JsonElement> entry : properties.entrySet()) {
+            String itemProperty = name + "." + entry.getKey();
+            require(entry.getValue() instanceof JsonObject declared
+                    && declared.keySet().equals(Set.of("type", "description"))
+                    && "string".equals(string(declared.get("type"))),
+                    "property " + itemProperty + " must be a string with a description");
+        }
+
+        if (items.get("required") instanceof JsonArray requiredArray) {
+            for (JsonElement required : requiredArray) {
+                require(properties.has(required.getAsString()),
+                        "required property " + name + "." + required.getAsString() + " is not declared");
+            }
+        }
+    }
+
+    private static @Nullable String checkItems(String name, //
+                                               JsonObject items,
+                                               JsonArray array) {
+        boolean objects = "object".equals(string(items.get("type")));
+        for (int index = 0; index < array.size(); index++) {
+            JsonElement item = array.get(index);
+            String where = "%s[%d]".formatted(name, index);
+            if (objects == false) {
+                if (isString(item) == false) {
+                    return where + " must be a string";
+                }
+                continue;
+            }
+
+            if (item.isJsonObject() == false) {
+                return where + " must be an object";
+            }
+
+            JsonObject object = item.getAsJsonObject();
+            JsonObject properties = items.getAsJsonObject("properties");
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if (properties.has(entry.getKey()) == false) {
+                    return "%s.%s is not a property; use %s".formatted(where,
+                                                                      entry.getKey(),
+                                                                      String.join(", ", properties.keySet()));
+                }
+
+                if (entry.getValue().isJsonNull() == false && isString(entry.getValue()) == false) {
+                    return "%s.%s must be a string".formatted(where, entry.getKey());
+                }
+            }
+
+            if (items.get("required") instanceof JsonArray requiredArray) {
+                for (JsonElement required : requiredArray) {
+                    JsonElement value = object.get(required.getAsString());
+                    if (value == null || value.isJsonNull()) {
+                        return "%s.%s is required".formatted(where, required.getAsString());
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     private static void checkKeywords(JsonObject object, //
@@ -259,20 +342,6 @@ public final class InputSchema {
             catch (NumberFormatException | ArithmeticException e) {
                 return false;
             }
-        }
-
-        return false;
-    }
-
-    private static boolean isStringArray(JsonElement value) {
-        if (value instanceof JsonArray array) {
-            for (JsonElement item : array) {
-                if (isString(item) == false) {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         return false;

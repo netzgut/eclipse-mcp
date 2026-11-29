@@ -56,6 +56,7 @@ import net.netzgut.eclipse.mcp.internal.tools.execute.SyncGradleTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.SyncMavenTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.TerminateTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.ApplyQuickFixTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.ChangeSignatureTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FindReferencesTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FindTypesTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FormatCodeTool;
@@ -257,6 +258,7 @@ public class Activator implements BundleActivator {
         all.add(new RenameSymbolTool(environment));
         all.add(new MoveSymbolTool(environment));
         all.add(new InlineSymbolTool(environment));
+        all.add(new ChangeSignatureTool(environment));
         all.add(new OrganizeImportsTool(environment));
         all.add(new FormatCodeTool(environment));
         all.add(new ApplyQuickFixTool(environment));

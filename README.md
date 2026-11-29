@@ -144,13 +144,14 @@ See also: [Tools documentation](docs/tools.md)
 | read   | `list_launches`       | launches with id, origin and exit code                                   |
 | read   | `read_console`        | the console output of a launch                                           |
 
-### Edit (7 tools)
+### Edit (8 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
 | edit   | `rename_symbol`       | the rename refactoring, with every reference, preview and errors after   |
 | edit   | `move_symbol`         | moves a type to a package, or a static member to another class           |
 | edit   | `inline_symbol`       | inlines a method, local variable or constant at every use                |
+| edit   | `change_signature`    | changes parameters, return type or visibility, with every caller         |
 | edit   | `organize_imports`    | Organize Imports on a file or package                                    |
 | edit   | `format_code`         | formats a file or a range of lines                                       |
 | edit   | `apply_quick_fix`     | applies a quick fix                                                      |

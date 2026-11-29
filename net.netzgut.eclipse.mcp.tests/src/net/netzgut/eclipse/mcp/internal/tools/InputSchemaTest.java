@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Nested;
@@ -31,7 +32,11 @@ class InputSchemaTest {
             "clean": { "type": "boolean", "description": "Clean first" },
             "files": { "type": "array", "items": { "type": "string" }, "description": "Files" },
             "count": { "type": "integer", "description": "Any int" },
-            "marker": { "type": "integer", "format": "int64", "description": "A long id", "minimum": 0 }
+            "marker": { "type": "integer", "format": "int64", "description": "A long id", "minimum": 0 },
+            "steps": { "type": "array", "description": "Steps",
+                       "items": { "type": "object", "required": ["name"], "additionalProperties": false,
+                                  "properties": { "name": { "type": "string", "description": "Its name" },
+                                                  "from": { "type": "string", "description": "Its origin" } } } }
           },
           "required": ["path"],
           "additionalProperties": false
@@ -82,7 +87,12 @@ class InputSchemaTest {
                 below minimum       | `{"path":"a","line":0}`                    	| line must be at least 1
                 above maximum       | `{"path":"a","line":100001}`               	| line must be at most 100000
                 not in enum         | `{"path":"a","mode":"profile"}`            	| mode must be one of
-                mixed array         | `{"path":"a","files":["x",1]}`             	| files must be an array of strings
+                mixed array         | `{"path":"a","files":["x",1]}`             	| files[1] must be a string
+                object for string   | `{"path":"a","files":[{}]}`                	| files[0] must be a string
+                string for object   | `{"path":"a","steps":["x"]}`               	| steps[0] must be an object
+                unknown item key    | `{"path":"a","steps":[{"name":"a","to":"b"}]}`	| steps[0].to is not a property; use name, from
+                item key not string | `{"path":"a","steps":[{"name":1}]}`        	| steps[0].name must be a string
+                item key missing    | `{"path":"a","steps":[{"name":"a"},{"from":"b"}]}`	| steps[1].name is required
                 unknown parameter   | `{"path":"a","force":true}`                	| force is not a parameter
                 int overflow        | `{"path":"a","count":4294967297}`          	| count must be at most 2147483647
                 int underflow       | `{"path":"a","count":-2147483649}`         	| count must be at least -2147483648
@@ -96,6 +106,17 @@ class InputSchemaTest {
 
             // ASSERT
             assertTrue(failure.getMessage().contains(messagePart), failure.getMessage());
+        }
+
+        @Test
+        void shouldReadAnArrayOfObjects() throws ToolFailure {
+            // ACT
+            Arguments read = SCHEMA.validate(json("""
+                {"path":"a","steps":[{"name":"x","from":"y"},{"name":"z","from":null}]}
+                """));
+
+            // ASSERT
+            assertEquals(List.of(Map.of("name", "x", "from", "y"), Map.of("name", "z")), read.objects("steps"));
         }
 
         @Test
@@ -142,7 +163,10 @@ class InputSchemaTest {
                 number type             | `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"number","description":"x"}}}`
                 missing description     | `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"string"}}}`
                 undeclared required     | `{"type":"object","additionalProperties":false,"required":["x"]}`
-                array of objects        | `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"array","description":"x","items":{"type":"object"}}}}`
+                open item object        | `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"array","description":"x","items":{"type":"object","properties":{}}}}}`
+                item integer property   | `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"array","description":"x","items":{"type":"object","additionalProperties":false,"properties":{"y":{"type":"integer","description":"y"}}}}}}`
+                undeclared item required| `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"array","description":"x","items":{"type":"object","additionalProperties":false,"properties":{},"required":["y"]}}}}`
+                array of arrays         | `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"array","description":"x","items":{"type":"array"}}}}`
                 """)
         void shouldRejectSchemasOutsideTheSubset(String name, String schema) {
             // ACT & ASSERT
