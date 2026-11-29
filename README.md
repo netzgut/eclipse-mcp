@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/netzgut-logo-dark.png">
+  <img alt="netzgut" src="docs/images/netzgut-logo-light.png" height="48">
+</picture>
+
 # MCP Server for Eclipse
 
 An [MCP](https://modelcontextprotocol.io/) server inside Eclipse, for coding agents such as Claude Code.
@@ -233,6 +238,7 @@ A failed replace opens no dialog there; the agent's next debug result reports it
 - [Tools](docs/tools.md): every tool, its arguments and how it behaves
 - [Settings](docs/settings.md): every preference and what it changes
 - [In Eclipse](docs/eclipse-ui.md): the status bar, the MCP Activity view and notifications
+- [Changelog](CHANGELOG.md): what each release added and changed
 
 ## Building
 
@@ -270,6 +276,7 @@ Read calls change nothing.
 Releases are built, PGP-signed and published.
 You need [just](https://just.systems/), GnuPG with the release signing key, and a clean `main` that is pushed to
 `origin`.
+Add the release to `CHANGELOG.md` with its date and commit it first.
 
 ```sh
 just release 0.1.0
@@ -279,7 +286,8 @@ This checks that `pom.xml` is at `0.1.0-SNAPSHOT` and `v0.1.0` doesn't exist yet
 It then builds and tests with `mvn -Prelease`, which signs the update site with the key set in the `justfile`.
 The site is committed to the `gh-pages` branch, and `main` is tagged `v0.1.0`.
 Both are pushed only after confirmation.
-Afterwards, run `just set-version 0.2.0-SNAPSHOT` and commit.
+Afterwards, create the release on GitHub for the tag, with its section of `CHANGELOG.md` as the notes.
+Then run `just set-version 0.2.0-SNAPSHOT` and commit.
 
 ## AI Disclosure
 
