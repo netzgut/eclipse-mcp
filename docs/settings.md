@@ -165,8 +165,14 @@ It's off by default.
 - A tool call waits up to 45 seconds for your answer, and reports that it waits.
   Then it is refused with a hint to retry, and the dialog stays open.
   Claude Code ends a request after 60 seconds by default, so the refusal reaches it first.
+- At most 3 questions are open at once.
+  A further client is refused at once, until you answer one of them.
+- At most 4 calls of one client, and 8 of all clients, wait for an answer.
+  Further calls are refused at once with the same hint to retry.
+- The dialog shows a client's name, version and first call on one line each, at most 64 characters long.
 - The dialog has no default button, so a stray Enter does not answer it.
-  Escape closes it without an answer, and the next call opens it again.
+  Escape closes it without an answer.
+  The calls waiting for it are refused with the hint to retry, and the next call opens it again.
 - The MCP Activity view lists the approved and denied clients.
   _Revoke_ or _Lift_ there makes a client ask again.
 - _Stop Server_ and _Regenerate..._ forget every client.

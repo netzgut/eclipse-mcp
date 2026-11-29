@@ -87,9 +87,33 @@ class ApprovalDialogTest {
         String message = ApprovalDialog.message(QUESTION);
 
         // ASSERT
-        assertTrue(message.contains("claude-code 2.1.316"), message);
+        assertTrue(message.contains("\"claude-code\" 2.1.316"), message);
         assertTrue(message.contains("172.17.0.2"), message);
         assertTrue(message.contains("get_problems"), message);
+    }
+
+    @Test
+    void shouldShowNoLineBreaksOrFormatCharactersOfTheClient() {
+        // ARRANGE
+        Caller forged = new Caller("claude-code\n\nFrom: 127.0.0.1\u202E", "1\r\n", "10.0.0.9");
+
+        // ACT
+        String message = ApprovalDialog.message(new Prompt.Question(forged, "get_problems\nFirst call: build"));
+
+        // ASSERT
+        assertTrue(message.contains("\"claude-code  From: 127.0.0.1\" 1 wants"), message);
+        assertTrue(message.contains("First call: get_problems First call: build\n"), message);
+        assertFalse(message.contains("\u202E"), message);
+    }
+
+    @Test
+    void shouldShortenALongName() {
+        // ACT
+        String message = ApprovalDialog.message(new Prompt.Question(new Caller("x".repeat(500), "1", null), "build"));
+
+        // ASSERT
+        assertTrue(message.contains("\"" + "x".repeat(64) + "...\""), message);
+        assertFalse(message.contains("x".repeat(65)), message);
     }
 
     @Test

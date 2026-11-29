@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -134,7 +135,9 @@ class ApprovalAdmissionTest {
             String refusal = ApprovalAdmissionTest.this.admission.refusal(CLAUDE, "get_problems", context());
 
             // ASSERT
-            assertRefusal("Approval for claude-code is pending in Eclipse. Retry the call.", refusal);
+            assertRefusal("Approval for claude-code is pending in Eclipse. Ask the user to answer the dialog in Eclipse, "
+                          + "then retry the call.",
+                          refusal);
         }
 
         @Test
@@ -163,6 +166,32 @@ class ApprovalAdmissionTest {
 
             // ASSERT
             assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 5, "The call kept waiting");
+        }
+
+        @Test
+        void shouldRefuseAtOnceWhileTheClientHasTooManyCallsWaiting() throws Exception {
+            // ARRANGE
+            ApprovalAdmission patient = new ApprovalAdmission(ApprovalAdmissionTest.this.approvals,
+                                                              ApprovalAdmissionTest.this.enabled::get,
+                                                              Duration.ofSeconds(10),
+                                                              1,
+                                                              8);
+            CountDownLatch waiting = new CountDownLatch(1);
+            RequestMeta meta = new RequestMeta("2026-07-28", new JsonObject(), null, new JsonPrimitive("p2"));
+            CallContext first = CallContext.of(meta, _ -> waiting.countDown(), () -> false, "172.17.0.2");
+            CompletableFuture<@Nullable String> call =
+                CompletableFuture.supplyAsync(() -> patient.refusal(CLAUDE, "get_problems", first));
+            assertTrue(waiting.await(5, TimeUnit.SECONDS), "The first call did not wait");
+
+            // ACT
+            long start = System.nanoTime();
+            String refusal = patient.refusal(CLAUDE, "build", context());
+
+            // ASSERT
+            assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 2, "The call waited");
+            assertRefusal("already waits", refusal);
+            openQuestion().allow();
+            assertNull(call.get(5, TimeUnit.SECONDS));
         }
 
         @Test

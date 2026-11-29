@@ -166,6 +166,39 @@ class ClientApprovalsTest {
     }
 
     @Nested
+    class Limits {
+
+        @Test
+        void shouldRefuseANewQuestionWhileThreeAreOpen() {
+            // ARRANGE
+            for (String name : List.of("a", "b", "c")) {
+                ClientApprovalsTest.this.approvals.ask(new Caller(name, "1", null), "build");
+            }
+
+            // ACT
+            ClientApprovals.State fourth = ClientApprovalsTest.this.approvals.ask(new Caller("d", "1", null), "build");
+
+            // ASSERT
+            assertInstanceOf(ClientApprovals.State.Busy.class, fourth);
+            assertEquals(3, ClientApprovalsTest.this.prompt.questions.size());
+        }
+
+        @Test
+        void shouldAnswerTheWaitingCallsAndFreeTheSlotWhenAQuestionIsClosedWithoutAnAnswer() {
+            // ARRANGE
+            ClientApprovals.State.Pending waiting = assertInstanceOf(ClientApprovals.State.Pending.class,
+                                                                     ClientApprovalsTest.this.approvals.ask(CLAUDE,
+                                                                                                            "build"));
+
+            // ACT
+            ClientApprovalsTest.this.prompt.last().dismiss();
+
+            // ASSERT
+            assertEquals(ClientApprovals.Answer.DISMISSED, waiting.answer().getNow(null));
+        }
+    }
+
+    @Nested
     class TellingClientsApart {
 
         @Test

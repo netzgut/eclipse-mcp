@@ -26,8 +26,14 @@ public final class ClientApprovals {
         ALLOW,
         DENY,
         /// The list was cleared before an answer.
-        CLEARED
+        CLEARED,
+        /// The user closed the question without an answer. The next call asks again.
+        DISMISSED
     }
+
+    /// How many questions may be open at once. A client that would open another is refused at once, so a process
+    /// that declares ever new names cannot stack dialogs in Eclipse.
+    public static final int MAX_OPEN = 3;
 
     /// What [#ask] found for a client.
     public sealed interface State {
@@ -44,6 +50,10 @@ public final class ClientApprovals {
 
         /// No question could be shown.
         record Unavailable() implements State {
+        }
+
+        /// [#MAX_OPEN] questions are open already, so none is shown for this client.
+        record Busy() implements State {
         }
     }
 
@@ -103,6 +113,11 @@ public final class ClientApprovals {
             State known = this.decided.get(client);
             if (known != null) {
                 return known;
+            }
+
+            Question existing = this.open.get(client);
+            if (existing == null && this.open.size() >= MAX_OPEN) {
+                return new State.Busy();
             }
 
             question = this.open.computeIfAbsent(client, _ -> new Question());
@@ -209,10 +224,14 @@ public final class ClientApprovals {
             @Override
             public void dismiss() {
                 synchronized (ClientApprovals.this) {
-                    if (ClientApprovals.this.open.get(name) == question) {
-                        question.shown = false;
+                    if (ClientApprovals.this.open.get(name) != question) {
+                        return;
                     }
+
+                    ClientApprovals.this.open.remove(name);
                 }
+
+                question.answer.complete(Answer.DISMISSED);
             }
         };
     }

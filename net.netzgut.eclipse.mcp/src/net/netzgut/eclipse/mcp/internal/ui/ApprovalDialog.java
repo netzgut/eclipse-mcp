@@ -27,6 +27,9 @@ final class ApprovalDialog extends Dialog {
     static final int ALLOW = IDialogConstants.CLIENT_ID + 1;
     static final int DENY  = IDialogConstants.CLIENT_ID + 2;
 
+    /// The most characters of a client's name, version or first call the dialog shows.
+    static final int MAX_LENGTH = 64;
+
     private final Prompt.Question question;
     private @Nullable Text        message;
 
@@ -44,18 +47,41 @@ final class ApprovalDialog extends Dialog {
             text.append("A client that gave no name wants to use the MCP server of this workspace.");
         }
         else {
-            text.append("The client %s".formatted(caller.name()));
-            if (caller.version() != null) {
-                text.append(' ').append(caller.version());
+            text.append("The client \"%s\"".formatted(clean(caller.name())));
+            String version = caller.version();
+            if (version != null) {
+                text.append(' ').append(clean(version));
             }
             text.append(" wants to use the MCP server of this workspace.");
         }
 
         text.append("\n\nFrom: ").append(caller.remoteAddress() == null ? "unknown address" : caller.remoteAddress());
-        text.append("\nFirst call: ").append(question.target());
+        text.append("\nFirst call: ").append(clean(question.target()));
         text.append("\n\nAllow lets it call tools until Eclipse closes. Deny refuses it until Eclipse closes.");
         text.append(" The MCP Activity view can revoke either.");
         return text.toString();
+    }
+
+    /// A text the client chose, on one line and at most [#MAX_LENGTH] characters, so it cannot fake lines of the dialog
+    /// or push them out of view. Line breaks, control and format characters, such as a right-to-left override,
+    /// become spaces.
+    static String clean(String text) {
+        StringBuilder clean = new StringBuilder();
+        text.codePoints().forEach(codePoint -> {
+            int type = Character.getType(codePoint);
+            boolean hidden = type == Character.CONTROL
+                             || type == Character.FORMAT
+                             || type == Character.LINE_SEPARATOR
+                             || type == Character.PARAGRAPH_SEPARATOR;
+            clean.appendCodePoint(hidden ? ' ' : codePoint);
+        });
+
+        String stripped = clean.toString().strip();
+        if (stripped.codePointCount(0, stripped.length()) <= MAX_LENGTH) {
+            return stripped;
+        }
+
+        return stripped.substring(0, stripped.offsetByCodePoints(0, MAX_LENGTH)) + "...";
     }
 
     @Override
