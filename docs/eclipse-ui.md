@@ -44,7 +44,7 @@ Either makes the client's next call ask again.
 
 ## Approval dialog
 
-With _Ask before a new client uses the server_ on, a client's first tool call opens the _MCP Client Approval_ dialog.
+With _Ask before a new client uses the server_ on, a client's first tool call or resource read opens the _MCP Client Approval_ dialog.
 It names the client, its version, the address the call came from and the tool.
 
 - _Allow_ lets the client call tools until Eclipse closes.

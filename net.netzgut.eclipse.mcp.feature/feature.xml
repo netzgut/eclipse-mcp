@@ -7,8 +7,8 @@
 
    <description url="https://github.com/netzgut/eclipse-mcp">
       An MCP server inside Eclipse for coding agents such as Claude Code: problems, Java code navigation,
-      refactorings, builds, JUnit runs and launches. Off until enabled per workspace; loopback and a token by
-      default.
+      refactorings, builds, Gradle and Maven updates, JUnit runs, launches and debugging. Off until enabled per
+      workspace; loopback and a token by default.
    </description>
 
    <copyright>

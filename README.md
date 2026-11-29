@@ -108,7 +108,7 @@ curl -N http://127.0.0.1:5189/mcp \
 - Launch configurations are listed with name, type, project and main class only.
   Arguments and environment variables are never shown.
   Console output is returned as it is.
-- _Ask before a new client uses the server_ makes a client's first tool call wait for your OK in a dialog.
+- _Ask before a new client uses the server_ makes a client's first tool call or resource read wait for your OK in a dialog.
   The OK holds for that client name and address until Eclipse closes. It is off by default.
   The name is self-declared, so this guards against an agent working while you are away, not against a malicious one.
 
@@ -122,7 +122,7 @@ The active editor, the selection and the problems of a project are also MCP reso
 
 See also: [Tools documentation](docs/tools.md)
 
-### Read (16 tools)
+### Read (17 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |

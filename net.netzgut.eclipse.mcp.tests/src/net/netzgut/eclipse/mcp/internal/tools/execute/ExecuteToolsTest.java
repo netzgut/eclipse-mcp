@@ -883,6 +883,59 @@ class ExecuteToolsTest {
         }
 
         @Test
+        void shouldUpdateEveryModuleAndReportTheBrokenPom() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IProject parent = importMavenProject("exec-maven-p", null, POM.formatted("exec-maven-p", "pom", """
+                                                                                      <modules><module>a</module><module>b</module></modules>"""));
+            IProject broken = importMavenProject("exec-maven-a", "exec-maven-p/a", POM.formatted("exec-maven-a", "pom", ""));
+            IProject fine = importMavenProject("exec-maven-b", "exec-maven-p/b", POM.formatted("exec-maven-b", "pom", ""));
+            Files.writeString(broken.getLocation().toPath().resolve("pom.xml"), "<project><modelVersion>4.0.0");
+            broken.refreshLocal(IResource.DEPTH_INFINITE, new NullProgressMonitor());
+
+            try {
+                // ACT
+                ToolResult result = call(new SyncMavenTool(environment()), "{\"path\":\"/exec-maven-p\"}");
+
+                // ASSERT
+                assertTrue(result.isError(), result.text());
+                JsonObject json = assertInstanceOf(JsonObject.class, result.structuredContent());
+                assertFalse(json.get("ok").getAsBoolean(), json.toString());
+                assertEquals(JsonParser.parseString("[\"exec-maven-p\",\"exec-maven-a\",\"exec-maven-b\"]"),
+                             json.get("projects"));
+                String problems = json.getAsJsonArray("problems").toString();
+                assertTrue(problems.contains("/exec-maven-a/pom.xml") && problems.contains("Non-readable POM"), problems);
+            }
+            finally {
+                fine.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+                broken.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+                parent.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+            }
+        }
+
+        @Test
+        void shouldReadAPomChangedOnDisk() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IProject project = importMavenProject("exec-maven-disk", null, POM.formatted("exec-maven-disk", "pom", ""));
+            Files.writeString(project.getLocation().toPath().resolve("pom.xml"),
+                              POM.formatted("exec-maven-disk", "pom", """
+                                            <dependencies><dependency>
+                                              <groupId>net.netzgut.missing</groupId><artifactId>nothing</artifactId><version>1.0</version>
+                                            </dependency></dependencies>"""));
+
+            try {
+                // ACT
+                ToolResult result = call(new SyncMavenTool(environment()), "{\"path\":\"/exec-maven-disk\"}");
+
+                // ASSERT
+                JsonObject json = assertInstanceOf(JsonObject.class, result.structuredContent());
+                assertTrue(String.valueOf(json.get("problems")).contains("net.netzgut.missing"), json.toString());
+            }
+            finally {
+                project.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+            }
+        }
+
+        @Test
         void shouldRefuseAProjectThatIsNotMaven() {
             // ACT
             ToolFailure failure =

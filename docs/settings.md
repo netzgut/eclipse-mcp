@@ -93,7 +93,7 @@ A disabled tier's tools are not offered to the client at all.
 | -------------- | --------------------------------------------------------- |
 | Read           | problems, code navigation, editor context, console output |
 | Edit           | refactorings, formatting, quick fixes, opening editors    |
-| Build and test | builds, Gradle and tests                                  |
+| Build and test | builds, Gradle, Maven and tests                           |
 | Launch         | starting and stopping the configurations on the allowlist |
 | Debug          | breakpoints, stacks, variables, stepping, evaluation      |
 
@@ -149,7 +149,7 @@ A side effect of that code is real.
 
 ### Ask before a new client uses the server, until Eclipse closes
 
-With this on, a client's first tool call after an Eclipse start opens a dialog.
+With this on, a client's first tool call or resource read after an Eclipse start opens a dialog.
 _Allow_ lets that client call tools until Eclipse closes.
 _Deny_ refuses it until Eclipse closes, without asking again.
 It's off by default.

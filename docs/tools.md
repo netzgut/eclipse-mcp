@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 41 tools in five tiers.
+The server offers 42 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -280,7 +280,6 @@ Renaming a type also renames its file.
 Overriding methods are renamed with the method.
 
 A rename Eclipse warns about is refused unless `acceptWarnings` is set.
-Earlier versions applied it and listed the warnings.
 
 ### `move_symbol`
 
@@ -648,13 +647,15 @@ Evaluates a Java expression in a frame, by `stop`, `frame` and `expression`.
 - The expression sees what the frame sees: locals, `this`, fields and the classpath.
 - It runs code in the debugged JVM.
   A side effect, such as an assignment, is real.
-- Breakpoints do not stop it, and it prints nothing to the console.
+- Breakpoints do not stop it.
+  Its result is not printed to the console, but what the expression writes to `System.out` is.
 - The result is rendered like a variable and named, such as `$1`.
   `get_variables` expands it until the stop ends.
 - An expression that does not compile is refused with Eclipse's messages.
 - An exception it throws is reported with its type and message.
 - `timeoutSeconds` defaults to 30.
-  An evaluation that runs longer is ended and reported as `timedOut`.
+  An evaluation that runs longer is reported as `timedOut`.
+  Eclipse is asked to end it, and a method call in progress runs until it returns.
 
 ## Resources
 
