@@ -19,8 +19,8 @@ import org.jspecify.annotations.NullMarked;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.Launches;
 
-/// The debug support of the server: the agent's breakpoints, the gate that keeps them apart from the user's, and the
-/// stops of suspended threads.
+/// The debug support of the server: the agent's breakpoints, the gate that keeps them apart from the user's, the log of
+/// the agent's logpoints, and the stops of suspended threads.
 ///
 /// [#start] hooks it into Eclipse and [#stop] unhooks it. A debugger that was never started decides nothing, which suits
 /// tools that do not debug.
@@ -35,6 +35,7 @@ public final class Debugger {
     private final ChangeMarks           marks       = new ChangeMarks();
     private final Evaluations           evaluations = new Evaluations(this.stops);
     private final HotCodeReplaceReports hotCodeReplace;
+    private final Logpoints             logpoints;
 
     /// The stops the agent caused by a step or a suspend, by id. Guarded by itself.
     private final Set<String> held = ConcurrentHashMap.newKeySet();
@@ -49,6 +50,7 @@ public final class Debugger {
         this.gate = new BreakpointGate(launches, breakpoints, userLaunchesAllowed);
         breakpoints.enforceWith(this.gate::enforce);
         this.hotCodeReplace = new HotCodeReplaceReports(launches);
+        this.logpoints = new Logpoints(launches, this.gate::allows);
     }
 
     /// A debugger that is not started and refuses the user's launches. For an environment whose tools do not debug.
@@ -62,6 +64,7 @@ public final class Debugger {
         this.breakpoints.start();
 
         JDIDebugModel.addJavaBreakpointListener(this.gate);
+        JDIDebugModel.addJavaBreakpointListener(this.logpoints);
         DebugPlugin.getDefault().getBreakpointManager().addBreakpointListener(this.gate);
         DebugPlugin.getDefault().addDebugEventListener(this.gate);
 
@@ -75,6 +78,7 @@ public final class Debugger {
 
         DebugPlugin.getDefault().removeDebugEventListener(this.gate);
         DebugPlugin.getDefault().getBreakpointManager().removeBreakpointListener(this.gate);
+        JDIDebugModel.removeJavaBreakpointListener(this.logpoints);
         JDIDebugModel.removeJavaBreakpointListener(this.gate);
 
         this.breakpoints.stop();
@@ -86,6 +90,10 @@ public final class Debugger {
 
     public HotCodeReplaceReports hotCodeReplace() {
         return this.hotCodeReplace;
+    }
+
+    public LogpointLog logpoints() {
+        return this.logpoints.log();
     }
 
     public Evaluations evaluations() {

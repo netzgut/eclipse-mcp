@@ -39,7 +39,8 @@ public final class ListBreakpointsTool extends BaseTool {
 
     private static final String DESCRIPTION =
         "Lists every Java breakpoint in Eclipse: the agent's with their id, such as B1, and the user's. Each has its "
-                                              + "kind, location, condition, hit count, whether it is enabled and who set it. The user's breakpoints stop "
+                                              + "kind, location, condition, hit count, whether it is enabled and who set it. A logpoint has its log "
+                                              + "expression. The user's breakpoints stop "
                                               + "an agent launch only when it was started with userBreakpoints. Eclipse's suspend on uncaught exceptions "
                                               + "and on compilation errors is no breakpoint here; its stops name the breakpoint eclipse.";
 
@@ -59,6 +60,7 @@ public final class ListBreakpointsTool extends BaseTool {
                                    "kind": {"type": "string", "enum": ["line", "method", "exception", "watchpoint", "other"]},
                                    "path": {"type": "string"}, "line": {"type": "integer"}, "type": {"type": "string"},
                                    "exception": {"type": "string"}, "condition": {"type": "string"}, "hitCount": {"type": "integer"},
+                                   "log": {"type": "string", "description": "The expression of an agent logpoint, which logs instead of stopping"},
                                    "enabled": {"type": "boolean"}},
                                  "required": ["owner", "kind", "enabled"]}
                                 """);
@@ -72,6 +74,7 @@ public final class ListBreakpointsTool extends BaseTool {
                        @Nullable String exception,
                        @Nullable String condition,
                        @Nullable Integer hitCount,
+                       @Nullable String log,
                        boolean enabled) {
     }
 
@@ -148,6 +151,7 @@ public final class ListBreakpointsTool extends BaseTool {
                        exception,
                        condition,
                        hitCount > 0 ? hitCount : null,
+                       AgentBreakpoints.logOf(breakpoint),
                        breakpoint.isEnabled());
     }
 
@@ -169,6 +173,9 @@ public final class ListBreakpointsTool extends BaseTool {
         }
         if (row.hitCount() != null) {
             text.append(" at hit ").append(row.hitCount());
+        }
+        if (row.log() != null) {
+            text.append(" logs ").append(row.log());
         }
         if (row.enabled() == false) {
             text.append(" (disabled)");
@@ -195,6 +202,7 @@ public final class ListBreakpointsTool extends BaseTool {
         if (row.hitCount() != null) {
             json.addProperty("hitCount", row.hitCount());
         }
+        addIfPresent(json, "log", row.log());
         json.addProperty("enabled", row.enabled());
 
         return json;

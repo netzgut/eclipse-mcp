@@ -446,8 +446,8 @@ public final class Evaluations {
 
     /// The Java project whose classpath compiles the expression: the project of the frame's source, or of the
     /// launch configuration.
-    private static @Nullable IJavaProject project(IJavaStackFrame frame, //
-                                                  ILaunch launch) {
+    static @Nullable IJavaProject project(IJavaStackFrame frame, //
+                                          ILaunch launch) {
         ISourceLocator locator = launch.getSourceLocator();
         Object source = locator == null ? null : locator.getSourceElement(frame);
         IJavaElement element = Adapters.adapt(source, IJavaElement.class);

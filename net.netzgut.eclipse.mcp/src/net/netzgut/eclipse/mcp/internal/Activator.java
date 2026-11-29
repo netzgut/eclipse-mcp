@@ -40,6 +40,7 @@ import net.netzgut.eclipse.mcp.internal.tools.debug.EvaluateTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.GetStackTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.GetVariablesTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.ListBreakpointsTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.ReadLogpointsTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.RemoveBreakpointTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.ResumeTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.SetBreakpointTool;
@@ -242,6 +243,7 @@ public class Activator implements BundleActivator {
         all.add(new SetBreakpointTool(environment));
         all.add(new RemoveBreakpointTool(environment));
         all.add(new ListBreakpointsTool(environment));
+        all.add(new ReadLogpointsTool(environment));
         all.add(new GetStackTool(environment));
         all.add(new SuspendTool(environment));
         all.add(new GetVariablesTool(environment));

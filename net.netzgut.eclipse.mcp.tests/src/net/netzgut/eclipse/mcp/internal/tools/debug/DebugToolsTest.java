@@ -64,6 +64,7 @@ import net.netzgut.eclipse.mcp.internal.eclipse.JUnitRuns;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.AgentBreakpoints;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
+import net.netzgut.eclipse.mcp.internal.eclipse.debug.LogpointLog;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Stops;
 import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.Protocol;
@@ -806,6 +807,131 @@ class DebugToolsTest {
 
             // ASSERT
             assertTrue(failure.getMessage().contains("debug mode only"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class Logpoints {
+
+        /// The log expression `"i=" + i` as a JSON argument.
+        private static final String LOG_I = ",\"log\":\"\\\"i=\\\" + i\"";
+
+        @Test
+        void shouldLogEachHitWithoutStopping() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, LOG_I);
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.launch().isTerminated()), "The launch stopped at the logpoint");
+            assertEquals(0, exitCode(entry.launch()));
+            assertEquals(List.of("i=0", "i=1", "i=2"), logged(entry, "text"));
+        }
+
+        @Test
+        void shouldLogOnlyWhereTheConditionHolds() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, ",\"condition\":\"i == 1\"" + LOG_I);
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.launch().isTerminated()), "The launch stopped at the logpoint");
+            assertEquals(List.of("i=1"), logged(entry, "text"));
+        }
+
+        @Test
+        void shouldLogWhyAnExpressionDoesNotCompile() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, ",\"log\":\"noSuchVariable\"");
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Counter", "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.launch().isTerminated()), "The launch stopped at the logpoint");
+            List<String> errors = logged(entry, "error");
+            assertEquals(3, errors.size(), errors.toString());
+            assertTrue(errors.getFirst().startsWith("does not compile"), errors.getFirst());
+        }
+
+        @Test
+        void shouldNotLogInAUserLaunch() throws ToolFailure, CoreException, InterruptedException {
+            // ARRANGE
+            setLine(COUNTER_PATH, COUNTER_LOOP_LINE, LOG_I);
+
+            // ACT
+            ILaunch launch = userLaunch("Debug Counter");
+
+            // ASSERT
+            assertTrue(waitFor(launch::isTerminated), "The user launch stopped at the agent's logpoint");
+            LaunchRegistry.Entry entry = registry().entry(launch);
+            assertNotNull(entry);
+            List<LogpointLog.Entry> hits = debugger().logpoints() //
+                                                     .read(0L, LogpointLog.CAPACITY, hit -> hit.launch().equals(entry.id()))
+                                                     .entries();
+            assertEquals(List.of(), hits);
+        }
+
+        @Test
+        void shouldListTheExpression() throws ToolFailure {
+            // ARRANGE
+            String id = setLine(COUNTER_PATH, COUNTER_LOOP_LINE, LOG_I);
+
+            // ACT
+            JsonObject result = structured(new ListBreakpointsTool(environment()), "{}");
+
+            // ASSERT
+            JsonObject listed = null;
+            for (JsonElement element : result.getAsJsonArray("breakpoints")) {
+                JsonObject breakpoint = element.getAsJsonObject();
+                if (breakpoint.has("id") && breakpoint.get("id").getAsString().equals(id)) {
+                    listed = breakpoint;
+                }
+            }
+            assertNotNull(listed, result.toString());
+            assertEquals("\"i=\" + i", listed.get("log").getAsString());
+        }
+
+        @Test
+        void shouldRefuseALogOnAnException() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetBreakpointTool(environment()),
+                                                          "{\"exception\":\"java.lang.IllegalStateException\"" + LOG_I + "}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("cannot log"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseASuspendPolicy() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> setLine(COUNTER_PATH,
+                                                             COUNTER_LOOP_LINE,
+                                                             ",\"suspendPolicy\":\"vm\"" + LOG_I));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("suspendPolicy"), failure.getMessage());
+        }
+
+        /// The given field of every hit the launch logged, oldest first.
+        private List<String> logged(LaunchRegistry.Entry entry, String field) throws ToolFailure {
+            JsonObject result = structured(new ReadLogpointsTool(environment()),
+                                           "{\"launch\":\"%s\",\"offset\":0}".formatted(entry.id()));
+            List<String> values = new ArrayList<>();
+            for (JsonElement element : result.getAsJsonArray("entries")) {
+                JsonObject hit = element.getAsJsonObject();
+                if (hit.has(field)) {
+                    values.add(hit.get(field).getAsString());
+                }
+            }
+
+            return values;
         }
     }
 
@@ -1776,7 +1902,7 @@ class DebugToolsTest {
     class UserLaunchRefusals {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "evaluate", "get_variables", "resume", "suspend", "set_breakpoint" })
+        @ValueSource(strings = { "evaluate", "get_variables", "resume", "suspend", "set_breakpoint", "read_logpoints" })
         void shouldRefuseAUserLaunchWithTheSettingOff(String tool) throws ToolFailure, CoreException, InterruptedException {
             // ARRANGE
             DebugToolsTest.this.settings.set(settings(true, true));
@@ -1805,6 +1931,7 @@ class DebugToolsTest {
             case "get_variables" -> call(new GetVariablesTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
             case "resume" -> call(new ResumeTool(environment()), "{\"stop\":\"%s\"}".formatted(stop));
             case "suspend" -> call(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(launch));
+            case "read_logpoints" -> call(new ReadLogpointsTool(environment()), "{\"launch\":\"%s\"}".formatted(launch));
             case "set_breakpoint" -> call(new SetBreakpointTool(environment()),
                                           "{\"path\":\"%s\",\"line\":%d,\"launches\":[\"%s\"]}".formatted(COUNTER_PATH,
                                                                                                              COUNTER_LOOP_LINE,
@@ -1826,7 +1953,8 @@ class DebugToolsTest {
                                            new SuspendTool(environment()),
                                            new GetVariablesTool(environment()),
                                            new ResumeTool(environment()),
-                                           new EvaluateTool(environment()));
+                                           new EvaluateTool(environment()),
+                                           new ReadLogpointsTool(environment()));
 
             // ACT
             ToolRegistry registry = new ToolRegistry(tools, () -> EnumSet.complementOf(EnumSet.of(Tier.DEBUG)));

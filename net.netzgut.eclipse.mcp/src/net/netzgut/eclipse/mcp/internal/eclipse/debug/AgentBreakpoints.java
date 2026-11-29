@@ -34,6 +34,9 @@ public final class AgentBreakpoints implements IBreakpointListener {
     /// The marker attribute that holds the id of an agent breakpoint.
     public static final String ATTRIBUTE_ID = "net.netzgut.eclipse.mcp.agentBreakpoint";
 
+    /// The marker attribute that holds the expression of a logpoint, an agent breakpoint that logs instead of stopping.
+    public static final String ATTRIBUTE_LOG = "net.netzgut.eclipse.mcp.log";
+
     /// Creates a breakpoint without registering it, with the given marker attributes.
     @FunctionalInterface
     public interface Factory<T extends IJavaBreakpoint> {
@@ -115,6 +118,16 @@ public final class AgentBreakpoints implements IBreakpointListener {
         }
 
         return marker.getAttribute(ATTRIBUTE_ID, null);
+    }
+
+    /// The expression a logpoint logs, absent for a breakpoint that stops.
+    public static @Nullable String logOf(IBreakpoint breakpoint) {
+        IMarker marker = breakpoint.getMarker();
+        if (marker == null || marker.exists() == false) {
+            return null;
+        }
+
+        return marker.getAttribute(ATTRIBUTE_LOG, null);
     }
 
     /// The agent breakpoint with that id. Absent when it was removed or never existed.

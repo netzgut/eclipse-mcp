@@ -64,7 +64,9 @@ public final class SetBreakpointTool extends BaseTool {
                                               + "breakpoint stops only where it is true. hitCount stops at the nth hit only. suspendPolicy vm stops every "
                                               + "thread instead of the hitting one. It applies to launches the agent may debug only. With launches, it "
                                               + "applies to those running debug launches only, whatever their breakpoints list says. Without launches, it "
-                                              + "applies to every launch started without a breakpoints list, running or later.";
+                                              + "applies to every launch started without a breakpoints list, running or later. log makes a line or method "
+                                              + "breakpoint a logpoint: it does not stop, and each hit records the value of the log expression, which "
+                                              + "read_logpoints returns.";
 
     private static final String INPUT_SCHEMA =
         """
@@ -78,6 +80,7 @@ public final class SetBreakpointTool extends BaseTool {
            "condition": {"type": "string", "description": "Java expression; stop only where it is true. Not for an exception breakpoint"},
            "hitCount": {"type": "integer", "minimum": 1, "description": "Stop at the nth hit only"},
            "suspendPolicy": {"type": "string", "enum": ["thread", "vm"], "description": "Default thread"},
+           "log": {"type": "string", "description": "Java expression evaluated at each hit instead of stopping, such as \\"total=\\" + total. Not for an exception breakpoint"},
            "launches": {"type": "array", "items": {"type": "string"},
                         "description": "The only running debug launches it applies to, such as L4"}},
          "additionalProperties": false}
@@ -91,6 +94,7 @@ public final class SetBreakpointTool extends BaseTool {
                                   "path": {"type": "string"}, "line": {"type": "integer"},
                                   "requestedLine": {"type": "integer", "description": "The line asked for, when the breakpoint moved"},
                                   "type": {"type": "string"}, "exception": {"type": "string"},
+                                  "log": {"type": "string", "description": "The expression of a logpoint"},
                                   "launches": {"type": "array", "items": {"type": "string"}, "description": "The only launches it applies to"},
                                   "breakpointsSkipped": {"type": "boolean", "description": "Skip All Breakpoints is on in Eclipse"}},
                                 "required": ["id", "kind", "launches", "breakpointsSkipped"]}
@@ -135,6 +139,13 @@ public final class SetBreakpointTool extends BaseTool {
         int hitCount = arguments.integer("hitCount", 0);
         int suspendPolicy = "vm".equals(arguments.optionalString("suspendPolicy")) ? IJavaBreakpoint.SUSPEND_VM
                                                                                    : IJavaBreakpoint.SUSPEND_THREAD;
+        String log = arguments.optionalString("log");
+        if (log != null && log.isBlank()) {
+            throw new ToolFailure("log needs an expression, such as \"total=\" + total.");
+        }
+        if (log != null && arguments.has("suspendPolicy")) {
+            throw new ToolFailure("A logpoint does not stop, so it takes no suspendPolicy.");
+        }
 
         PathContext paths = this.environment.paths();
         JsonObject json = new JsonObject();
@@ -144,6 +155,9 @@ public final class SetBreakpointTool extends BaseTool {
             if (exception != null) {
                 if (condition != null) {
                     throw new ToolFailure("An exception breakpoint takes no condition.");
+                }
+                if (log != null) {
+                    throw new ToolFailure("An exception breakpoint cannot log. Set a logpoint on a line instead.");
                 }
 
                 id = exceptionBreakpoint(debugger.breakpoints(),
@@ -173,13 +187,20 @@ public final class SetBreakpointTool extends BaseTool {
                     kind = "line";
                 }
 
-                id = lineBreakpoint(debugger.breakpoints(), scope, target, condition, hitCount, suspendPolicy);
+                id = lineBreakpoint(debugger.breakpoints(), scope, target, condition, hitCount, suspendPolicy, log);
                 String clientPath = paths.output(target.file());
                 json.addProperty("kind", kind);
                 json.addProperty("path", clientPath);
                 json.addProperty("line", target.line());
                 json.addProperty("type", target.typeName());
-                text.append("Set %s at %s:%d.".formatted(id, clientPath, target.line()));
+                if (log == null) {
+                    text.append("Set %s at %s:%d.".formatted(id, clientPath, target.line()));
+                }
+                else {
+                    json.addProperty("log", log);
+                    text.append("Set logpoint %s at %s:%d. It does not stop; read_logpoints returns its hits."
+                        .formatted(id, clientPath, target.line()));
+                }
                 if (line != null && line != target.line()) {
                     json.addProperty("requestedLine", line);
                     text.append(" Line %d has no code, so it moved to line %d.".formatted(line, target.line()));
@@ -270,15 +291,22 @@ public final class SetBreakpointTool extends BaseTool {
                                          Target target,
                                          @Nullable String condition,
                                          int hitCount,
-                                         int suspendPolicy) throws CoreException {
-        return breakpoints.create(attributes -> JDIDebugModel.createLineBreakpoint(target.file(),
-                                                                                   target.typeName(),
-                                                                                   target.line(),
-                                                                                   -1,
-                                                                                   -1,
-                                                                                   hitCount,
-                                                                                   false,
-                                                                                   attributes),
+                                         int suspendPolicy,
+                                         @Nullable String log) throws CoreException {
+        return breakpoints.create(attributes -> {
+            if (log != null) {
+                attributes.put(AgentBreakpoints.ATTRIBUTE_LOG, log);
+            }
+
+            return JDIDebugModel.createLineBreakpoint(target.file(),
+                                                      target.typeName(),
+                                                      target.line(),
+                                                      -1,
+                                                      -1,
+                                                      hitCount,
+                                                      false,
+                                                      attributes);
+        },
                                   (IJavaLineBreakpoint breakpoint) -> {
                                       breakpoint.setSuspendPolicy(suspendPolicy);
                                       if (condition != null) {
