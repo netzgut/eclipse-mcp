@@ -24,7 +24,7 @@ It speaks MCP `2026-07-28` over Streamable HTTP.
 
 ## Setup
 
-The server is off by default in every workspace until explicitly enable it.
+The server is off by default in every workspace until you enable it.
 
 1. After the install, a notification offers to enable it for the current workspace.
    Or tick _Enable the MCP server for this workspace_ in _Preferences > MCP Server_.
@@ -118,7 +118,7 @@ A Java symbol is named by `path`, `line` and `name`, or by a qualified name such
 
 The active editor, the selection and the problems of a project are also MCP resources.
 
-See also: [Tools documenation](docs/tools.md)
+See also: [Tools documentation](docs/tools.md)
 
 ### Read (15 tools)
 

@@ -10,7 +10,7 @@ The token is the exception: it lives in Eclipse's secure storage.
 ### Enable the MCP server for this workspace
 
 Starts the server in this workspace.
-It is off by defaylt until you tick it.
+It is off by default until you tick it.
 A workspace that was never enabled never opens a port.
 
 After the install, a notification offers to enable it.
@@ -57,7 +57,7 @@ Enabling the server creates a token and stores it in the handout file.
 
 _Copy_ puts it on the clipboard.
 
-_Regenerate..._ replaces it after a confirmation, invalidating the previous one immediatly.
+_Regenerate..._ replaces it after a confirmation, invalidating the previous one immediately.
 Calls in flight go on.
 
 ### Handout file
