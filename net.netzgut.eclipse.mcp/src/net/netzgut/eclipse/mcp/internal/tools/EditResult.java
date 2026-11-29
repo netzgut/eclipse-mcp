@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import net.netzgut.eclipse.mcp.internal.eclipse.Problems;
 import net.netzgut.eclipse.mcp.internal.paths.Location;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 
@@ -33,6 +34,30 @@ public final class EditResult {
         }
     }
 
+    /// What a refactoring adds to its result, all optional.
+    ///
+    /// @param preview whether nothing was changed and the diffs show what a real call would do
+    /// @param moves   the files moved or renamed
+    /// @param warnings the warnings the agent accepted
+    /// @param infos   Eclipse's infos about the change
+    /// @param errors  the compile errors in the changed files after the change; empty for a preview
+    public record Refactored(boolean preview,
+                             List<String> moves,
+                             List<String> warnings,
+                             List<String> infos,
+                             List<Problems.Problem> errors) {
+
+        /// Nothing added, as for an edit that is not a refactoring.
+        public static final Refactored NONE = new Refactored(false, List.of(), List.of(), List.of(), List.of());
+
+        public Refactored {
+            moves = List.copyOf(moves);
+            warnings = List.copyOf(warnings);
+            infos = List.copyOf(infos);
+            errors = List.copyOf(errors);
+        }
+    }
+
     private EditResult() {
         // Static functions only
     }
@@ -45,9 +70,15 @@ public final class EditResult {
                                            %s, "diff": {"type": "string", "description": "Unified diff"}},
                                            "required": ["path", "diff"]}},
                                          "changedLines": {"type": "integer"},
+                                         "preview": {"type": "boolean", "description": "true when nothing was changed"},
+                                         "moves": {"type": "array", "items": {"type": "string"}, "description": "Files moved or renamed"},
+                                         "warnings": {"type": "array", "items": {"type": "string"}, "description": "Warnings accepted"},
+                                         "infos": {"type": "array", "items": {"type": "string"}},
+                                         "errors": {"type": "array", "items": %s,
+                                                    "description": "Compile errors in the changed files after the change"},
                                          "notes": {"type": "array", "items": {"type": "string"}}},
                                        "required": ["files", "changedLines"]}
-                                      """.formatted(Location.SCHEMA_PROPERTIES)).getAsJsonObject();
+                                      """.formatted(Location.SCHEMA_PROPERTIES, Problems.SCHEMA)).getAsJsonObject();
     }
 
     /// The result: the summary, the diffs up to [#MAX_TEXT_LINES] lines, then the notes.
@@ -55,9 +86,22 @@ public final class EditResult {
     /// The text is cut only between hunks. Once a hunk does not fit, no later hunk is shown, and the text names every
     /// file it does not show in full, with its changed lines.
     public static ToolResult of(String summary, List<FileDiff> diffs, List<String> notes) {
+        return of(summary, diffs, notes, Refactored.NONE);
+    }
+
+    /// The result of a refactoring: the summary, then the compile errors, warnings, infos and moves, then the diffs
+    /// and notes as [#of(String, List, List)] shows them.
+    public static ToolResult of(String summary, //
+                                List<FileDiff> diffs,
+                                List<String> notes,
+                                Refactored refactored) {
         JsonArray files = new JsonArray();
         int changed = 0;
         StringBuilder text = new StringBuilder(summary).append('\n');
+        refactored.errors().forEach(error -> text.append(Problems.line(error)).append('\n'));
+        refactored.warnings().forEach(warning -> text.append("Warning accepted: ").append(warning).append('\n'));
+        refactored.infos().forEach(info -> text.append("Info: ").append(info).append('\n'));
+        refactored.moves().forEach(move -> text.append("Moved: ").append(move).append('\n'));
         List<String> hidden = new ArrayList<>();
         int budget = MAX_TEXT_LINES;
         boolean full = false;
@@ -109,12 +153,31 @@ public final class EditResult {
         json.add("files", files);
         json.addProperty("changedLines", changed);
 
-        if (notes.isEmpty() == false) {
-            JsonArray array = new JsonArray();
-            notes.forEach(array::add);
-            json.add("notes", array);
+        if (refactored.preview()) {
+            json.addProperty("preview", true);
         }
 
+        addStrings(json, "moves", refactored.moves());
+        addStrings(json, "warnings", refactored.warnings());
+        addStrings(json, "infos", refactored.infos());
+        if (refactored.errors().isEmpty() == false) {
+            JsonArray errors = new JsonArray();
+            refactored.errors().forEach(error -> errors.add(Problems.json(error)));
+            json.add("errors", errors);
+        }
+
+        addStrings(json, "notes", notes);
+
         return ToolResult.of(text.toString(), json);
+    }
+
+    private static void addStrings(JsonObject json, //
+                                   String key,
+                                   List<String> values) {
+        if (values.isEmpty() == false) {
+            JsonArray array = new JsonArray();
+            values.forEach(array::add);
+            json.add(key, array);
+        }
     }
 }

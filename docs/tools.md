@@ -253,6 +253,20 @@ Edit tools save what they change and return a diff.
 They refuse a file with unsaved changes.
 _Edit > Undo_ in Eclipse reverts a rename, Organize Imports and a format.
 
+### Refactorings
+
+These rules hold for every refactoring tool.
+
+- `preview: true` returns the diff and changes nothing.
+  A file the refactoring would move or rename is listed in `moves`.
+- An error, such as a name clash, refuses the refactoring.
+- A warning refuses it too, and the refusal lists the warnings.
+  The same call with `acceptWarnings: true` applies it, and lists the warnings in `warnings`.
+  Eclipse warns, for example, when a file the refactoring touches already has compile errors.
+- After the change, the result lists the compile errors in the changed files under `errors`.
+  With _Build Automatically_ off and the build and test tier off, nothing is built, and a note says the errors may be stale.
+- _Edit > Undo_ in Eclipse reverts the change.
+
 ### `rename_symbol`
 
 Renames a Java element with Eclipse's rename refactoring and updates every reference.
@@ -260,7 +274,9 @@ It renames a type, method, field, variable, parameter, type parameter or package
 `newName` is the new simple name, or the full name of a package.
 Renaming a type also renames its file.
 Overriding methods are renamed with the method.
-A refactoring error, such as a name clash, refuses the rename.
+
+A rename Eclipse warns about is refused unless `acceptWarnings` is set.
+Earlier versions applied it and listed the warnings.
 
 ### `organize_imports`
 

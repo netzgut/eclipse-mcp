@@ -1,6 +1,7 @@
 package net.netzgut.eclipse.mcp.internal.tools.jdt;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import org.eclipse.core.resources.IResource;
@@ -99,6 +100,12 @@ final class JdtCall {
     /// Refreshes one resource from disk and waits for the build.
     void refresh(IResource resource) throws CoreException {
         this.notes.addAll(Freshness.ensure(List.of(resource), this.build, this.monitor));
+    }
+
+    /// Refreshes the resources and waits for, or runs, the build, such as after a refactoring changed them. Call it
+    /// outside every job.
+    void build(Collection<IResource> resources) throws CoreException {
+        this.notes.addAll(Freshness.ensure(resources, this.build, this.monitor));
     }
 
     /// Refreshes only one file from disk, for a call that reads its text alone.

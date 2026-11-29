@@ -1,15 +1,6 @@
 package net.netzgut.eclipse.mcp.internal.tools.jdt;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-import org.eclipse.core.resources.IFile;
-import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.jobs.ISchedulingRule;
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ILocalVariable;
@@ -19,7 +10,6 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeParameter;
 import org.eclipse.jdt.core.refactoring.IJavaRefactorings;
 import org.eclipse.jdt.core.refactoring.descriptors.RenameJavaElementDescriptor;
-import org.eclipse.ltk.core.refactoring.Change;
 import org.eclipse.ltk.core.refactoring.Refactoring;
 import org.eclipse.ltk.core.refactoring.RefactoringContribution;
 import org.eclipse.ltk.core.refactoring.RefactoringCore;
@@ -29,8 +19,6 @@ import org.jspecify.annotations.NullMarked;
 import com.google.gson.JsonObject;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.Edits;
-import net.netzgut.eclipse.mcp.internal.eclipse.Jobs;
-import net.netzgut.eclipse.mcp.internal.eclipse.PathContext;
 import net.netzgut.eclipse.mcp.internal.eclipse.jdt.JavaElements;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
@@ -44,11 +32,6 @@ import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
 @NullMarked
 public final class RenameSymbolTool extends JdtTool {
 
-    /// What the refactoring changed, and its warnings.
-    private record Renamed(List<EditResult.FileDiff> diffs, //
-                           List<String> warnings) {
-    }
-
     private static final String NAME  = "rename_symbol";
     private static final String TITLE = "Rename Symbol";
 
@@ -56,15 +39,19 @@ public final class RenameSymbolTool extends JdtTool {
         "Renames a Java type, method, field, local variable, parameter, type parameter or package with "
                                               + "Eclipse's rename refactoring, and updates every reference in the workspace. Renaming a type also "
                                               + "renames its file. Overriding methods are renamed with the method. The change is saved and can be "
-                                              + "undone with Edit > Undo in Eclipse. Returns the diff. Refused when a touched file has unsaved "
-                                              + "changes in Eclipse, or when the refactoring reports an error such as a name clash.";
+                                              + "undone with Edit > Undo in Eclipse. Returns the diff and the compile errors in the changed files "
+                                              + "afterwards. preview returns the diff without changing anything. Refused when a touched file has "
+                                              + "unsaved changes in Eclipse, when the refactoring reports an error such as a name clash, or when "
+                                              + "it reports a warning and acceptWarnings is not set.";
 
     private static final String INPUT_SCHEMA =
         """
         {"type": "object", "properties": {%s,
-           "newName": {"type": "string", "description": "The new simple name, such as welcome; the full name for a package"}},
+           "newName": {"type": "string", "description": "The new simple name, such as welcome; the full name for a package"},
+           %s},
          "required": ["newName"], "additionalProperties": false}
-        """.formatted(SymbolAddress.SCHEMA_PROPERTIES);
+        """.formatted(SymbolAddress.SCHEMA_PROPERTIES,
+                      Refactorings.SCHEMA_PROPERTIES);
 
     private static final JsonObject OUTPUT_SCHEMA = EditResult.outputSchema();
 
@@ -82,68 +69,20 @@ public final class RenameSymbolTool extends JdtTool {
         }
 
         Refactoring refactoring = refactoring(element, newName);
-        ISchedulingRule rule = ResourcesPlugin.getWorkspace().getRoot();
-        PathContext paths = call.paths();
+        Refactorings.Outcome outcome = Refactorings.run(call,
+                                                        Refactorings.Request.of(refactoring,
+                                                                                "rename",
+                                                                                "Rename " + element.getElementName(),
+                                                                                call.arguments()));
 
-        Jobs.Outcome<Renamed> outcome = Jobs.run("Rename " + element.getElementName(),
-                                                 rule,
-                                                 call.context(),
-                                                 call.deadline(),
-                                                 monitor -> rename(refactoring, element, rule, paths, monitor));
-        Renamed renamed = Jobs.value(outcome);
-        if (outcome instanceof Jobs.Outcome.StillRunning<Renamed>) {
-            throw new ToolFailure(("The rename of %s is still running in Eclipse, so whether it changes files is "
-                                   + "unknown. Check them before calling again.").formatted(oldName));
+        String what = "%s %s to %s".formatted(JavaElements.kind(element), oldName, newName);
+        String summary =
+            "Renamed %s in %d files. Edit > Undo in Eclipse reverts it.".formatted(what, outcome.fileCount());
+        if (outcome.preview()) {
+            summary = "Renaming %s changes %d files.".formatted(what, outcome.fileCount());
         }
 
-        if (renamed != null) {
-            List<String> notes = new ArrayList<>(renamed.warnings());
-            notes.addAll(call.notes());
-            String summary =
-                "Renamed %s %s to %s in %d files. Edit > Undo in Eclipse reverts it.".formatted(JavaElements.kind(element),
-                                                                                                oldName,
-                                                                                                newName,
-                                                                                                renamed.diffs().size());
-            return EditResult.of(summary, //
-                                 renamed.diffs(),
-                                 notes);
-        }
-
-        return ToolResult.error("The rename of %s was stopped before it finished; nothing was changed.".formatted(oldName));
-    }
-
-    private static Renamed rename(Refactoring refactoring,
-                                  IJavaElement element,
-                                  ISchedulingRule rule,
-                                  PathContext paths,
-                                  IProgressMonitor monitor) throws ToolFailure, CoreException {
-        RefactoringStatus check = refactoring.checkAllConditions(monitor);
-        if (check.hasError()) {
-            throw new ToolFailure("Eclipse refuses the rename: " + Edits.messages(check));
-        }
-
-        Change change = refactoring.createChange(monitor);
-        Set<IFile> files = Edits.files(change);
-        try {
-            Edits.requireSaved(files, paths);
-        }
-        catch (ToolFailure e) {
-            change.dispose();
-            throw e;
-        }
-
-        Map<IFile, String> before = Edits.read(files);
-        Map<IFile, IFile> moved = Edits.perform(change, "Rename " + element.getElementName(), rule, monitor);
-
-        List<String> warnings = new ArrayList<>();
-        if (check.hasWarning()) {
-            warnings.add("Eclipse warned: " + Edits.messages(check));
-        }
-
-        return new Renamed(Edits.diffs(before, //
-                                       moved,
-                                       paths),
-                           warnings);
+        return outcome.result(summary, call);
     }
 
     private static Refactoring refactoring(IJavaElement element, //

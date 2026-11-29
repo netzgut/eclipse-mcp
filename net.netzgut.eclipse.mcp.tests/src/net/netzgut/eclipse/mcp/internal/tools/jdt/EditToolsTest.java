@@ -136,6 +136,19 @@ class EditToolsTest {
         }
         """;
 
+    /// Calls the greeter and something that does not exist, so it has a compile error of its own.
+    private static final String BROKEN = """
+        package com.example;
+
+        class Broken {
+
+            void call() {
+                new Greeter().greet("broken");
+                undefinedCall();
+            }
+        }
+        """;
+
     private final LaunchRegistry      launches    = LaunchRegistry.start(DebugPlugin.getDefault().getLaunchManager());
     private final Environment         environment =
         new Environment(() -> Settings.defaults("ws"), this.launches, Debugger.idle(this.launches), "9.9.9");
@@ -231,6 +244,90 @@ class EditToolsTest {
             assertTrue(diff.contains("+++ /edit-tools/src/com/example/Shapes.java"), diff);
             assertTrue(diff.contains("-class Circle {\n+class Disc {"), diff);
             assertEquals(2, result.get("changedLines").getAsInt(), result.toString());
+        }
+
+        @Test
+        void shouldPreviewWithoutChangingAnything() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(new RenameSymbolTool(EditToolsTest.this.environment),
+                                           "{\"symbol\":\"com.example.Greeter#greet(String)\",\"newName\":\"welcome\","
+                                                                                                 + "\"preview\":true}");
+
+            // ASSERT
+            assertTrue(result.get("preview").getAsBoolean(), result.toString());
+            assertTrue(diff(result, "App.java").contains("+        return new Greeter().welcome(\"app\");"),
+                       result.toString());
+            assertEquals(GREETER, disk("Greeter.java"));
+            assertEquals(APP, disk("App.java"));
+        }
+
+        @Test
+        void shouldNameTheFileMoveInAPreview() throws ToolFailure {
+            // ACT
+            JsonObject result = structured(new RenameSymbolTool(EditToolsTest.this.environment),
+                                           "{\"symbol\":\"com.example.Greeter\",\"newName\":\"Welcomer\",\"preview\":true}");
+
+            // ASSERT
+            String moves = result.getAsJsonArray("moves").toString();
+            assertTrue(moves.contains("Greeter.java"), moves);
+            assertTrue(file("Greeter.java").exists());
+            assertFalse(file("Welcomer.java").exists());
+        }
+
+        @Test
+        void shouldRefuseARenameEclipseWarnsAbout() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new RenameSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter#greet(String)\",\"newName\":\"Welcome\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("acceptWarnings: true"), failure.getMessage());
+            assertEquals(GREETER, disk("Greeter.java"));
+        }
+
+        @Test
+        void shouldApplyAWarnedRenameWhenWarningsAreAccepted() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(new RenameSymbolTool(EditToolsTest.this.environment),
+                                           "{\"symbol\":\"com.example.Greeter#greet(String)\",\"newName\":\"Welcome\","
+                                                                                                 + "\"acceptWarnings\":true}");
+
+            // ASSERT
+            assertFalse(result.getAsJsonArray("warnings").isEmpty(), result.toString());
+            assertTrue(disk("Greeter.java").contains("public String Welcome(String who)"));
+        }
+
+        @Test
+        void shouldRefuseAnErrorEvenWhenWarningsAreAccepted() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new RenameSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter\",\"newName\":\"App\",\"acceptWarnings\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().startsWith("Eclipse refuses the rename"), failure.getMessage());
+            assertEquals(GREETER, disk("Greeter.java"));
+        }
+
+        @Test
+        void shouldListTheCompileErrorsInTheChangedFiles() throws ToolFailure, CoreException {
+            // ARRANGE
+            project().write("com/example/Broken.java", BROKEN);
+
+            // ACT
+            JsonObject result =
+                structured(new RenameSymbolTool(EditToolsTest.this.environment),
+                           "{\"symbol\":\"com.example.Greeter#greet(String)\",\"newName\":\"welcome\","
+                                                                       + "\"acceptWarnings\":true}");
+
+            // ASSERT
+            String errors = result.getAsJsonArray("errors").toString();
+            assertTrue(errors.contains("Broken.java") && errors.contains("undefined"), errors);
+            String warnings = result.getAsJsonArray("warnings").toString();
+            assertTrue(warnings.contains("has compile errors"), warnings);
         }
 
         @Test
@@ -512,12 +609,16 @@ class EditToolsTest {
         }
     }
 
-    private IFile file(String name) {
+    private TestJavaProject project() {
         TestJavaProject current = this.project;
         if (current == null) {
             throw new IllegalStateException("No project");
         }
-        return current.project().getFile("src/com/example/" + name);
+        return current;
+    }
+
+    private IFile file(String name) {
+        return project().project().getFile("src/com/example/" + name);
     }
 
     private String disk(String name) throws IOException {

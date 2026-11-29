@@ -148,11 +148,14 @@ See also: [Tools documentation](docs/tools.md)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
-| edit   | `rename_symbol`       | the rename refactoring, with every reference                             |
+| edit   | `rename_symbol`       | the rename refactoring, with every reference, preview and errors after   |
 | edit   | `organize_imports`    | Organize Imports on a file or package                                    |
 | edit   | `format_code`         | formats a file or a range of lines                                       |
 | edit   | `apply_quick_fix`     | applies a quick fix                                                      |
 | edit   | `open_in_editor`      | opens a file at a line in your Eclipse                                   |
+
+A refactoring that Eclipse warns about is refused unless the call sets `acceptWarnings`.
+`rename_symbol` applied such a rename before.
 
 ### Build (5 tools)
 

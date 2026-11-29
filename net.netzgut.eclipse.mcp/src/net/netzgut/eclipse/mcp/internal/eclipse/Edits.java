@@ -27,6 +27,7 @@ import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.ltk.core.refactoring.Change;
 import org.eclipse.ltk.core.refactoring.CompositeChange;
+import org.eclipse.ltk.core.refactoring.NullChange;
 import org.eclipse.ltk.core.refactoring.PerformChangeOperation;
 import org.eclipse.ltk.core.refactoring.RefactoringCore;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
@@ -183,6 +184,63 @@ public final class Edits {
         }
 
         return diffs;
+    }
+
+    /// What a change would do, without applying it.
+    ///
+    /// @param diffs the text changes per file, under the file's current path
+    /// @param moves the files the change would move or rename, as Eclipse names those steps
+    /// @param other the other steps, such as a created package, as Eclipse names them
+    public record Preview(List<EditResult.FileDiff> diffs, List<String> moves, List<String> other) {
+    }
+
+    /// The diffs a change would make, read from its text changes. Nothing is applied.
+    ///
+    /// A text change is compared with the file on disk. A step that moves or renames a file goes into
+    /// [Preview#moves], any other step without text into [Preview#other].
+    public static Preview previewDiffs(Change change, //
+                                       PathContext paths,
+                                       IProgressMonitor monitor) throws ToolFailure, CoreException {
+        List<EditResult.FileDiff> diffs = new ArrayList<>();
+        List<String> moves = new ArrayList<>();
+        List<String> other = new ArrayList<>();
+        preview(change, paths, monitor, diffs, moves, other);
+        return new Preview(diffs, moves, other);
+    }
+
+    private static void preview(Change change,
+                                PathContext paths,
+                                IProgressMonitor monitor,
+                                List<EditResult.FileDiff> diffs,
+                                List<String> moves,
+                                List<String> other) throws ToolFailure, CoreException {
+        switch (change) {
+            case CompositeChange composite -> {
+                for (Change child : composite.getChildren()) {
+                    preview(child, paths, monitor, diffs, moves, other);
+                }
+            }
+            case NullChange _ -> {
+                // Changes nothing
+            }
+            case TextFileChange text -> {
+                IFile file = text.getFile();
+                String path = paths.output(file);
+                UnifiedDiff.Diff diff = UnifiedDiff.of(path, path, read(file), text.getPreviewContent(monitor));
+                if (diff.isEmpty() == false) {
+                    diffs.add(new EditResult.FileDiff(paths.locate(file), diff));
+                }
+            }
+            default -> {
+                Object element = change.getModifiedElement();
+                if (element instanceof IFile || element instanceof ICompilationUnit) {
+                    moves.add(change.getName());
+                }
+                else {
+                    other.add(change.getName());
+                }
+            }
+        }
     }
 
     /// The messages of a status, one per entry.
