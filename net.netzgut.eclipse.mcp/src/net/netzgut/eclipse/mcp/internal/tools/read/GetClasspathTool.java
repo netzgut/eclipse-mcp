@@ -68,7 +68,7 @@ public final class GetClasspathTool extends BaseTool {
                                               + "projects and the JRE. Containers such as Gradle or Maven dependencies are resolved into their "
                                               + "jars, with the container's name. A library shows its source attachment, and missing marks an "
                                               + "entry that is not on disk. filter keeps the entries whose name matches a glob, such as "
-                                              + "*jackson*. A Gradle project shows the state of its last sync_gradle.";
+                                              + "*jackson*. A Gradle or Maven project shows the state of its last sync_gradle or sync_maven.";
 
     private static final String INPUT_SCHEMA =
         """

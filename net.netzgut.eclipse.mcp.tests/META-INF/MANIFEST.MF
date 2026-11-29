@@ -8,6 +8,8 @@ Automatic-Module-Name: net.netzgut.eclipse.mcp.tests
 Bundle-RequiredExecutionEnvironment: JavaSE-25
 Fragment-Host: net.netzgut.eclipse.mcp
 Import-Package: org.jspecify.annotations;resolution:=optional,
+ org.eclipse.m2e.core;resolution:=optional,
+ org.eclipse.m2e.core.project;resolution:=optional,
  org.junit.jupiter.api;version="[5.0.0,7.0.0)",
  org.junit.jupiter.api.function;version="[5.0.0,7.0.0)",
  org.junit.jupiter.api.io;version="[5.0.0,7.0.0)",

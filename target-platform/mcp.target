@@ -8,10 +8,11 @@
       <unit id="org.eclipse.platform.feature.group" version="0.0.0"/>
       <unit id="org.eclipse.jdt.feature.group" version="0.0.0"/>
     </location>
-    <!-- Buildship is optional at runtime; sync_gradle is only listed when it is installed -->
+    <!-- Buildship and m2e are optional at runtime; sync_gradle and sync_maven are only listed when they are installed -->
     <location includeAllPlatforms="false" includeConfigurePhase="false" includeMode="planner" includeSource="true" type="InstallableUnit">
       <repository location="https://download.eclipse.org/releases/2026-09/"/>
       <unit id="org.eclipse.buildship.feature.group" version="0.0.0"/>
+      <unit id="org.eclipse.m2e.feature.feature.group" version="0.0.0"/>
     </location>
     <!-- Nullness annotations, imported optionally: the compiler needs them, the runtime ignores their absence -->
     <location includeDependencyDepth="none" includeSource="true" missingManifest="generate" type="Maven">

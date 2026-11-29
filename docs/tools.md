@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 36 tools in five tiers.
+The server offers 37 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -108,7 +108,7 @@ Shows the build path of a Java project as Eclipse compiles it.
 - `filter` keeps the entries whose name matches a glob, such as `*jackson*`.
 
 The result also names the default output folder and the compiler's Java level.
-A Gradle project shows the state of its last `sync_gradle`.
+A Gradle or Maven project shows the state of its last `sync_gradle` or `sync_maven`.
 
 ### `refresh`
 
@@ -310,6 +310,19 @@ Projects, source folders and dependencies then follow the build files.
 It synchronizes the whole build the given project belongs to.
 
 Call it after changing `build.gradle` or `settings.gradle`.
+
+### `sync_maven`
+
+Runs _Maven > Update Project_ through m2e.
+Dependencies, source folders and compiler settings then follow the pom.
+It updates the given project and every Maven project inside its folder, such as the modules of a parent.
+
+- `forceUpdate` checks the remote repositories for newer snapshots and releases.
+- The result lists the Maven errors left afterwards, such as a dependency that cannot be resolved.
+  The first 10 are listed; `get_problems` shows the rest.
+
+Call it after changing a `pom.xml`.
+It is listed only when m2e is installed.
 
 ### `run_tests`
 

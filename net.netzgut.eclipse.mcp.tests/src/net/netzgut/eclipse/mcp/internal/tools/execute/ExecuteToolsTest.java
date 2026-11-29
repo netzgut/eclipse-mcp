@@ -19,9 +19,11 @@ import org.eclipse.buildship.core.BuildConfiguration;
 import org.eclipse.buildship.core.GradleCore;
 import org.eclipse.buildship.core.GradleDistribution;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IProjectDescription;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.debug.core.DebugException;
@@ -33,6 +35,8 @@ import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.debug.core.model.IDebugTarget;
 import org.eclipse.debug.core.model.IThread;
 import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
+import org.eclipse.m2e.core.MavenPlugin;
+import org.eclipse.m2e.core.project.ResolverConfiguration;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -796,6 +800,109 @@ class ExecuteToolsTest {
 
             // ASSERT
             assertTrue(failure.getMessage().contains("not a Gradle project"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class SyncMaven {
+
+        @Test
+        void shouldUpdateAParentAndTheModuleInsideIt() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IProject parent = importMavenProject("exec-maven", null, POM.formatted("exec-maven", "pom", """
+                                                                                      <modules><module>child</module></modules>"""));
+            IProject child = importMavenProject("exec-maven-child", "exec-maven/child", POM.formatted("exec-maven-child", "pom", ""));
+
+            try {
+                // ACT
+                JsonObject result = structured(new SyncMavenTool(environment()), "{\"path\":\"/exec-maven/pom.xml\"}");
+
+                // ASSERT
+                assertTrue(result.get("ok").getAsBoolean(), result.toString());
+                assertEquals(JsonParser.parseString("[\"exec-maven\",\"exec-maven-child\"]"), result.get("projects"));
+            }
+            finally {
+                child.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+                parent.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+            }
+        }
+
+        @Test
+        void shouldReportADependencyThatCannotBeResolved() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IProject project = importMavenProject("exec-maven-missing", null, POM.formatted("exec-maven-missing", "pom", ""));
+            Files.writeString(project.getLocation().toPath().resolve("pom.xml"),
+                              POM.formatted("exec-maven-missing", "pom", """
+                                            <dependencies><dependency>
+                                              <groupId>net.netzgut.missing</groupId><artifactId>nothing</artifactId><version>1.0</version>
+                                            </dependency></dependencies>"""));
+            project.refreshLocal(IResource.DEPTH_INFINITE, new NullProgressMonitor());
+
+            try {
+                // ACT
+                ToolResult result = call(new SyncMavenTool(environment()), "{\"path\":\"/exec-maven-missing\"}");
+
+                // ASSERT
+                assertTrue(result.isError(), result.text());
+                JsonObject json = assertInstanceOf(JsonObject.class, result.structuredContent());
+                assertFalse(json.get("ok").getAsBoolean(), json.toString());
+                String problems = json.getAsJsonArray("problems").toString();
+                assertTrue(problems.contains("net.netzgut.missing"), problems);
+            }
+            finally {
+                project.delete(IResource.ALWAYS_DELETE_PROJECT_CONTENT | IResource.FORCE, new NullProgressMonitor());
+            }
+        }
+
+        @Test
+        void shouldRefuseAProjectThatIsNotMaven() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new SyncMavenTool(environment()), "{\"path\":\"/exec-app\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("not a Maven project"), failure.getMessage());
+        }
+
+        /// A pom with artifact id, packaging and further elements.
+        private static final String POM = """
+                                          <project xmlns="http://maven.apache.org/POM/4.0.0">
+                                            <modelVersion>4.0.0</modelVersion>
+                                            <groupId>net.netzgut.test</groupId>
+                                            <artifactId>%s</artifactId>
+                                            <version>1.0</version>
+                                            <packaging>%s</packaging>
+                                            %s
+                                          </project>
+                                          """;
+
+        /// Outside the workspace location, where a project folder may lie inside another project's folder.
+        private @Nullable Path base;
+
+        /// Writes a pom into a new project and turns on the Maven nature, as an import with m2e does.
+        ///
+        /// @param folder the project folder below a temporary folder, absent for one named like the project
+        private IProject importMavenProject(String name, @Nullable String folder, String pom) throws IOException, CoreException {
+            Path base = this.base;
+            if (base == null) {
+                base = Files.createTempDirectory("mcp-maven");
+                this.base = base;
+            }
+
+            Path root = base.resolve(folder != null ? folder : name);
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("pom.xml"), pom);
+
+            IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(name);
+            IProjectDescription description = ResourcesPlugin.getWorkspace().newProjectDescription(name);
+            description.setLocation(IPath.fromPath(root));
+            project.create(description, new NullProgressMonitor());
+            project.open(new NullProgressMonitor());
+
+            MavenPlugin.getProjectConfigurationManager()
+                       .enableMavenNature(project, new ResolverConfiguration(), new NullProgressMonitor());
+            return project;
         }
     }
 

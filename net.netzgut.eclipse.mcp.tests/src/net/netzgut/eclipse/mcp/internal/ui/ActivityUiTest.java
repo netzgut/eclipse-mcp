@@ -23,6 +23,7 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.IWorkbenchPage;
+import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.PlatformUI;
 import org.jspecify.annotations.NullMarked;
@@ -61,7 +62,7 @@ class ActivityUiTest {
         Activator.activity().clear();
         Activator.approvals().clear();
         onUi(() -> {
-            IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
+            IWorkbenchPage page = page();
             page.hideView(page.findView(ActivityView.ID));
             return Boolean.TRUE;
         });
@@ -287,7 +288,7 @@ class ActivityUiTest {
     private static ActivityView showView() {
         return onUi(() -> {
             try {
-                IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
+                IWorkbenchPage page = page();
                 return (ActivityView) page.showView(ActivityView.ID);
             }
             catch (PartInitException e) {
@@ -307,6 +308,17 @@ class ActivityUiTest {
                             Duration.ofMillis(3),
                             Exchange.Outcome.OK,
                             "2 projects");
+    }
+
+    /// The page of the active window, or of the first window while none is active yet. On a slow start the tests can run
+    /// before the workbench activates its window.
+    private static IWorkbenchPage page() {
+        IWorkbenchWindow window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+        if (window == null) {
+            window = PlatformUI.getWorkbench().getWorkbenchWindows()[0];
+        }
+
+        return window.getActivePage();
     }
 
     private static <T> T onUi(Supplier<T> action) {

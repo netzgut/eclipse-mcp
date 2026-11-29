@@ -53,6 +53,7 @@ import net.netzgut.eclipse.mcp.internal.tools.execute.GetTestResultsTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.LaunchTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.RunTestsTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.SyncGradleTool;
+import net.netzgut.eclipse.mcp.internal.tools.execute.SyncMavenTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.TerminateTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.ApplyQuickFixTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FindReferencesTool;
@@ -241,6 +242,10 @@ public class Activator implements BundleActivator {
 
         if (SyncGradleTool.isAvailable()) {
             all.add(new SyncGradleTool(environment));
+        }
+
+        if (SyncMavenTool.isAvailable()) {
+            all.add(new SyncMavenTool(environment));
         }
 
         all.add(new LaunchTool(environment));

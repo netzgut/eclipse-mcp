@@ -11,7 +11,7 @@ It speaks MCP `2026-07-28` over Streamable HTTP.
 
 - Eclipse 2026-09 (4.41) or later, running on Java 25, with the Java development tools (JDT)
 - Linux and macOS only
-- Buildship for `sync_gradle` tool
+- Buildship for the `sync_gradle` tool, m2e for the `sync_maven` tool
 - An MCP client that speaks `2026-07-28`
 
 ## Installation
@@ -154,12 +154,13 @@ See also: [Tools documentation](docs/tools.md)
 | edit   | `apply_quick_fix`     | applies a quick fix                                                      |
 | edit   | `open_in_editor`      | opens a file at a line in your Eclipse                                   |
 
-### Build (4 tools)
+### Build (5 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
 | build  | `build`               | builds a project or the workspace and returns the problems               |
 | build  | `sync_gradle`         | Gradle > Refresh Gradle Project, through Buildship                       |
+| build  | `sync_maven`          | Maven > Update Project, through m2e, and the Maven errors left           |
 | build  | `run_tests`           | runs JUnit 5 or 6 tests and returns each result, also in debug mode      |
 | build  | `get_test_results`    | the results of a test run, such as one that stopped in debug mode        |
 
