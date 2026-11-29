@@ -34,6 +34,10 @@ import org.eclipse.debug.core.ILaunchConfigurationType;
 import org.eclipse.debug.core.ILaunchConfigurationWorkingCopy;
 import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.debug.core.Launch;
+import org.eclipse.jdt.core.IClasspathContainer;
+import org.eclipse.jdt.core.IClasspathEntry;
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.junit.JUnitCore;
 import org.eclipse.jface.text.TextSelection;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IWorkbenchPage;
@@ -63,6 +67,7 @@ import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 import net.netzgut.eclipse.mcp.internal.settings.Settings;
 import net.netzgut.eclipse.mcp.internal.settings.Tier;
 import net.netzgut.eclipse.mcp.internal.tools.OutputSchemas;
+import net.netzgut.eclipse.mcp.internal.tools.TestJavaProject;
 
 /// The read tools against the test workbench: real projects, markers, editors, launch configurations and processes.
 @NullMarked
@@ -149,6 +154,140 @@ class ReadToolsTest {
 
             // ASSERT
             assertTrue(project.getFile("R.txt").exists());
+        }
+    }
+
+    @Nested
+    class Classpath {
+
+        @Test
+        void shouldListTheSourceFolderTheJreAndTheOutput() throws CoreException, ToolFailure {
+            try (TestJavaProject _ = new TestJavaProject("cp-plain")) {
+                // ACT
+                JsonObject result = structured(classpathTool(), "{\"path\": \"/cp-plain\"}");
+
+                // ASSERT
+                assertEquals("cp-plain", result.get("project").getAsString());
+                assertEquals("/cp-plain/bin", result.get("output").getAsString());
+                assertEquals(String.valueOf(Runtime.version().feature()), result.get("javaVersion").getAsString());
+                JsonArray entries = result.getAsJsonArray("entries");
+                assertEquals("/cp-plain/src", find(entries, "kind", "source").get("path").getAsString());
+                assertFalse(find(entries, "kind", "jre").has("missing"));
+            }
+        }
+
+        @Test
+        void shouldResolveAContainerIntoItsJars() throws CoreException, ToolFailure {
+            try (TestJavaProject project = new TestJavaProject("cp-junit", true)) {
+                // ARRANGE
+                IClasspathContainer junit = JavaCore.getClasspathContainer(JUnitCore.JUNIT6_CONTAINER_PATH,
+                                                                           project.javaProject());
+                assertNotNull(junit);
+
+                // ACT
+                JsonObject result = structured(classpathTool(), "{\"path\": \"/cp-junit/src\"}");
+
+                // ASSERT
+                List<JsonObject> libraries = new ArrayList<>();
+                for (JsonElement entry : result.getAsJsonArray("entries")) {
+                    if (entry.getAsJsonObject().get("kind").getAsString().equals("library")) {
+                        libraries.add(entry.getAsJsonObject());
+                    }
+                }
+
+                assertEquals(junit.getClasspathEntries().length, libraries.size());
+                for (JsonObject library : libraries) {
+                    assertEquals(junit.getDescription(), library.get("container").getAsString());
+                    assertFalse(library.has("missing"), library.toString());
+                }
+            }
+        }
+
+        @Test
+        void shouldKeepTheEntriesThatMatchTheFilter() throws CoreException, ToolFailure {
+            try (TestJavaProject _ = new TestJavaProject("cp-filter")) {
+                // ACT
+                JsonObject result = structured(classpathTool(), "{\"path\": \"/cp-filter\", \"filter\": \"sr?\"}");
+
+                // ASSERT
+                JsonArray entries = result.getAsJsonArray("entries");
+                assertEquals(1, entries.size());
+                assertEquals("source", entries.get(0).getAsJsonObject().get("kind").getAsString());
+            }
+        }
+
+        @Test
+        void shouldListARequiredProject() throws CoreException, ToolFailure {
+            try (TestJavaProject base = new TestJavaProject("cp-base");
+                 TestJavaProject app = new TestJavaProject("cp-app")) {
+                // ARRANGE
+                app.requires(base);
+
+                // ACT
+                JsonObject result = structured(classpathTool(), "{\"path\": \"/cp-app\"}");
+
+                // ASSERT
+                JsonObject required = find(result.getAsJsonArray("entries"), "kind", "project");
+                assertEquals("cp-base", required.get("name").getAsString());
+                assertEquals("/cp-base", required.get("path").getAsString());
+            }
+        }
+
+        @Test
+        void shouldMarkALibraryThatIsNotOnDisk() throws CoreException, ToolFailure {
+            try (TestJavaProject project = new TestJavaProject("cp-missing")) {
+                // ARRANGE
+                List<IClasspathEntry> classpath = new ArrayList<>(List.of(project.javaProject().getRawClasspath()));
+                classpath.add(JavaCore.newLibraryEntry(IPath.fromOSString("/nowhere/gone-1.0.jar"), null, null));
+                project.javaProject()
+                       .setRawClasspath(classpath.toArray(IClasspathEntry[]::new), new NullProgressMonitor());
+
+                // ACT
+                ToolResult result = call(classpathTool(), "{\"path\": \"/cp-missing\"}");
+
+                // ASSERT
+                JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+                JsonObject library = find(structured.getAsJsonArray("entries"), "name", "gone-1.0.jar");
+                assertTrue(library.get("missing").getAsBoolean());
+                assertTrue(result.text().contains("1 missing"), result.text());
+            }
+        }
+
+        @Test
+        void shouldMarkAHostPathAndLeaveOutSourcesThatAreTheLibraryItself() throws CoreException, ToolFailure {
+            try (TestJavaProject project = new TestJavaProject("cp-host")) {
+                // ARRANGE
+                IPath jar = IPath.fromOSString("/nowhere/bundle-1.0.jar");
+                List<IClasspathEntry> classpath = new ArrayList<>(List.of(project.javaProject().getRawClasspath()));
+                classpath.add(JavaCore.newLibraryEntry(jar, jar, null));
+                project.javaProject()
+                       .setRawClasspath(classpath.toArray(IClasspathEntry[]::new), new NullProgressMonitor());
+
+                // ACT
+                JsonObject result = structured(classpathTool(), "{\"path\": \"/cp-host\"}");
+
+                // ASSERT
+                JsonObject library = find(result.getAsJsonArray("entries"), "name", "bundle-1.0.jar");
+                assertFalse(library.get("clientPath").getAsBoolean());
+                assertFalse(library.has("sources"), library.toString());
+            }
+        }
+
+        @Test
+        void shouldRefuseAProjectWithoutJava() throws CoreException {
+            // ARRANGE
+            project("cp-no-java");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(classpathTool(), "{\"path\": \"/cp-no-java\"}"));
+
+            // ASSERT
+            assertEquals("cp-no-java is not a Java project.", failure.getMessage());
+        }
+
+        private GetClasspathTool classpathTool() {
+            return new GetClasspathTool(ReadToolsTest.this.environment);
         }
     }
 

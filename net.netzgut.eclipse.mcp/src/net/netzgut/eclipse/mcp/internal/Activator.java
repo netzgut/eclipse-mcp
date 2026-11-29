@@ -66,6 +66,7 @@ import net.netzgut.eclipse.mcp.internal.tools.jdt.OrganizeImportsTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.RenameSymbolTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.EclipseResources;
 import net.netzgut.eclipse.mcp.internal.tools.read.Environment;
+import net.netzgut.eclipse.mcp.internal.tools.read.GetClasspathTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.GetEditorContextTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.GetProblemsTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.GetServerInfoTool;
@@ -209,6 +210,7 @@ public class Activator implements BundleActivator {
 
         List<TierTool> tools = List.of(new GetServerInfoTool(environment),
                                        new ListProjectsTool(environment),
+                                       new GetClasspathTool(environment),
                                        new RefreshTool(environment),
                                        problems,
                                        editorContext,

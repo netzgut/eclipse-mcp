@@ -120,12 +120,13 @@ The active editor, the selection and the problems of a project are also MCP reso
 
 See also: [Tools documentation](docs/tools.md)
 
-### Read (15 tools)
+### Read (16 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
 | read   | `get_server_info`     | version, enabled tiers, path mapping, open projects                      |
 | read   | `list_projects`       | projects with path and kind (Java, Gradle, Maven)                        |
+| read   | `get_classpath`       | the build path of a Java project, with containers resolved into jars     |
 | read   | `refresh`             | refreshes paths from disk and waits for the build                        |
 | read   | `get_problems`        | errors and warnings of a file, folder, project or the workspace          |
 | read   | `get_editor_context`  | active editor, caret, selection, open editors, unsaved files             |

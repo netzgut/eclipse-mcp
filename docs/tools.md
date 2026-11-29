@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 35 tools in five tiers.
+The server offers 36 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -91,6 +91,24 @@ Call it when a tool is missing or a path does not resolve.
 
 Lists the projects with name, path, whether open, and kind.
 The kind is `java`, `gradle` or `maven`.
+
+### `get_classpath`
+
+Shows the build path of a Java project as Eclipse compiles it.
+`path` names the project or any file in it.
+
+- Each entry has a kind: `source`, `library`, `project`, `jre` or `unresolved`.
+- A container, such as the Gradle or Maven dependencies, is listed as its jars.
+  Each jar names the container it comes from.
+- The JRE is one entry with its name and install folder, not its modules.
+- A library shows its source attachment, unless that is the library itself.
+- `test` marks test code only, and `missing` an entry that is not on disk.
+- `clientPath: false` marks a path on the Eclipse host, such as a jar in a Gradle cache.
+- A page holds 50 entries.
+- `filter` keeps the entries whose name matches a glob, such as `*jackson*`.
+
+The result also names the default output folder and the compiler's Java level.
+A Gradle project shows the state of its last `sync_gradle`.
 
 ### `refresh`
 
