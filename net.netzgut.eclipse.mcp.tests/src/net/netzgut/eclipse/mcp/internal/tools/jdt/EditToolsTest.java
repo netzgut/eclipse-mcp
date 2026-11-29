@@ -877,6 +877,159 @@ class EditToolsTest {
     }
 
     @Nested
+    class Extract {
+
+        private static final String PRICES = """
+            package com.example;
+
+            class Prices {
+
+                int net(int price, int count) {
+                    int gross = price * count + 7;
+                    int tax = gross / 5;
+                    return gross - tax + price * count;
+                }
+
+                int other(int a) {
+                    return a * 7;
+                }
+            }
+            """;
+
+        private static final String PATH = "/edit-tools/src/com/example/Prices.java";
+
+        @BeforeEach
+        void writePrices() throws CoreException {
+            project().write("com/example/Prices.java", PRICES);
+        }
+
+        private JsonObject extract(String arguments) throws ToolFailure {
+            return structured(new ExtractCodeTool(EditToolsTest.this.environment),
+                              "{\"path\":\"%s\",%s}".formatted(PATH, arguments));
+        }
+
+        @Test
+        void shouldExtractAMethodAndReplaceOnlyTheNamedCode() throws ToolFailure, IOException {
+            // ACT
+            extract("\"startLine\":6,\"endLine\":6,\"text\":\"price * count\",\"kind\":\"method\",\"name\":\"subtotal\"");
+
+            // ASSERT
+            String prices = disk("Prices.java");
+            assertTrue(prices.contains("int gross = subtotal(price, count) + 7;"), prices);
+            assertTrue(prices.contains("return gross - tax + price * count;"), prices);
+            assertTrue(prices.contains("private int subtotal(int price, int count) {"), prices);
+        }
+
+        @Test
+        void shouldReplaceTheDuplicatesOfAMethodWhenAsked() throws ToolFailure, IOException {
+            // ACT
+            extract("\"startLine\":6,\"endLine\":6,\"text\":\"price * count\",\"kind\":\"method\","
+                    + "\"name\":\"subtotal\",\"replaceAll\":true,\"visibility\":\"protected\"");
+
+            // ASSERT
+            String prices = disk("Prices.java");
+            assertTrue(prices.contains("return gross - tax + subtotal(price, count);"), prices);
+            assertTrue(prices.contains("protected int subtotal(int price, int count) {"), prices);
+        }
+
+        @Test
+        void shouldExtractAVariableAndReplaceOnlyTheNamedCode() throws ToolFailure, IOException {
+            // ACT
+            extract("\"startLine\":6,\"endLine\":6,\"text\":\"price * count\",\"kind\":\"variable\",\"name\":\"subtotal\"");
+
+            // ASSERT
+            String prices = disk("Prices.java");
+            assertTrue(prices.contains("int subtotal = price * count;"), prices);
+            assertTrue(prices.contains("int gross = subtotal + 7;"), prices);
+            assertTrue(prices.contains("return gross - tax + price * count;"), prices);
+        }
+
+        @Test
+        void shouldReplaceEveryOccurrenceOfAVariableWhenAsked() throws ToolFailure, IOException {
+            // ACT
+            extract("\"startLine\":6,\"endLine\":6,\"text\":\"price * count\",\"kind\":\"variable\","
+                    + "\"name\":\"subtotal\",\"replaceAll\":true");
+
+            // ASSERT
+            assertTrue(disk("Prices.java").contains("return gross - tax + subtotal;"), disk("Prices.java"));
+        }
+
+        @Test
+        void shouldExtractAConstantWithItsVisibility() throws ToolFailure, IOException {
+            // ACT
+            extract("\"startLine\":6,\"endLine\":6,\"text\":\"7\",\"kind\":\"constant\",\"name\":\"MARKUP\","
+                    + "\"visibility\":\"public\"");
+
+            // ASSERT
+            String prices = disk("Prices.java");
+            assertTrue(prices.contains("public static final int MARKUP = 7;"), prices);
+            assertTrue(prices.contains("int gross = price * count + MARKUP;"), prices);
+            assertTrue(prices.contains("return a * 7;"), prices);
+        }
+
+        @Test
+        void shouldReplaceEveryOccurrenceOfAConstantWhenAsked() throws ToolFailure, IOException {
+            // ACT
+            extract("\"startLine\":6,\"endLine\":6,\"text\":\"7\",\"kind\":\"constant\",\"name\":\"MARKUP\","
+                    + "\"replaceAll\":true");
+
+            // ASSERT
+            String prices = disk("Prices.java");
+            assertTrue(prices.contains("private static final int MARKUP = 7;"), prices);
+            assertTrue(prices.contains("return a * MARKUP;"), prices);
+        }
+
+        @Test
+        void shouldPreviewWithoutChangingAnything() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = extract("\"startLine\":6,\"endLine\":6,\"text\":\"price * count\","
+                                        + "\"kind\":\"variable\",\"name\":\"subtotal\",\"preview\":true");
+
+            // ASSERT
+            // Eclipse indents what it writes with the project's formatter, which uses tabs by default
+            assertTrue(diff(result, "Prices.java").contains("+\t\tint gross = subtotal + 7;"), result.toString());
+            assertEquals(PRICES, disk("Prices.java"));
+        }
+
+        @Test
+        void shouldPassOnEclipsesRefusalOfHalfAStatement() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> extract("\"startLine\":6,\"endLine\":7,\"text\":\"+ 7; int tax\","
+                                           + "\"kind\":\"method\",\"name\":\"half\",\"acceptWarnings\":true"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().startsWith("Eclipse refuses the extraction:"), failure.getMessage());
+            assertEquals(PRICES, disk("Prices.java"));
+        }
+
+        @Test
+        void shouldRefuseStaleLinesWithTheLinesAsTheyAre() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> extract("\"startLine\":7,\"endLine\":7,\"text\":\"price * count + 7\","
+                                           + "\"kind\":\"variable\",\"name\":\"gross2\""));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("7:         int tax = gross / 5;"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseAVisibilityForAVariable() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> extract("\"startLine\":6,\"endLine\":6,\"text\":\"price * count\","
+                                           + "\"kind\":\"variable\",\"name\":\"subtotal\",\"visibility\":\"public\""));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("visibility does not apply"), failure.getMessage());
+        }
+    }
+
+    @Nested
     class OrganizeImports {
 
         @Test

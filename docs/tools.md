@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 40 tools in five tiers.
+The server offers 41 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -323,6 +323,22 @@ Every caller and overriding method follows.
   Change the method it overrides instead.
 
 Renaming the method is `rename_symbol`'s job.
+
+### `extract_code`
+
+Extracts code into a new method, local variable or constant.
+
+- `path`, `startLine` and `endLine` name the lines that hold the code.
+- `text` is the exact code, such as `price * count`.
+  - It must occur exactly once in those lines.
+  - Any run of whitespace matches any other, so code over several lines can be given on one.
+  - A text that is missing, or there twice, is refused with the lines as they are now.
+- `kind` is `method`, `variable` or `constant`, and `name` is the new name.
+- Only the named code is replaced.
+  `replaceAll: true` also replaces the same expression in its scope, or the duplicate statements for a method.
+- `visibility` sets the visibility of a new method or constant, `private` by default.
+  A constant in an interface is always public.
+- Code Eclipse cannot extract, such as half a statement, is refused with Eclipse's message.
 
 ### `organize_imports`
 
