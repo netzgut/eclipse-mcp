@@ -1,6 +1,7 @@
 package net.netzgut.eclipse.mcp.internal.eclipse;
 
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IPackageFragment;
@@ -34,6 +36,7 @@ import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 import org.eclipse.ltk.core.refactoring.RefactoringStatusEntry;
 import org.eclipse.ltk.core.refactoring.TextFileChange;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.paths.Location;
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
@@ -120,7 +123,10 @@ public final class Edits {
     public static Map<IFile, String> read(Collection<IFile> files) throws ToolFailure {
         Map<IFile, String> contents = new LinkedHashMap<>();
         for (IFile file : files) {
-            contents.put(file, read(file));
+            String text = text(file);
+            if (text != null) {
+                contents.put(file, text);
+            }
         }
         return contents;
     }
@@ -145,7 +151,9 @@ public final class Edits {
         operation.setSchedulingRule(rule);
         Map<IFile, IFile> moves;
         try (ResourceChanges changes = ResourceChanges.record()) {
-            operation.run(monitor);
+            // Once started, a change runs to its end: stopped between two files it would stay half applied, and
+            // Eclipse would drop its undo history
+            operation.run(new NullProgressMonitor());
             moves = changes.moves();
         }
 
@@ -252,6 +260,16 @@ public final class Edits {
 
     /// The contents of a file on disk.
     static String read(IFile file) throws ToolFailure {
+        String text = text(file);
+        if (text == null) {
+            throw new ToolFailure("Cannot read %s: it is no text in its charset.".formatted(file.getFullPath()));
+        }
+
+        return text;
+    }
+
+    /// The contents of a file on disk, or `null` for a file that is no text in its charset, such as an image.
+    private static @Nullable String text(IFile file) throws ToolFailure {
         IPath location = file.getLocation();
         if (location == null) {
             throw new ToolFailure(file.getFullPath() + " has no location on disk.");
@@ -259,6 +277,9 @@ public final class Edits {
 
         try {
             return Files.readString(location.toPath(), Charset.forName(file.getCharset()));
+        }
+        catch (CharacterCodingException _) {
+            return null;
         }
         catch (IOException | CoreException e) {
             throw new ToolFailure("Cannot read %s: %s".formatted(file.getFullPath(), e.getMessage()));

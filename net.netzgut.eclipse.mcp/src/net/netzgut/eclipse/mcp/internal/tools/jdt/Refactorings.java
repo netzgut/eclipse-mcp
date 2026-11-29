@@ -11,11 +11,13 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 import org.eclipse.ltk.core.refactoring.Change;
 import org.eclipse.ltk.core.refactoring.Refactoring;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.eclipse.Edits;
 import net.netzgut.eclipse.mcp.internal.eclipse.Jobs;
@@ -92,6 +94,11 @@ final class Refactorings {
                         StatusPolicy.Decision.Proceed decision) {
     }
 
+    /// The note when the change was applied but the time ran out while waiting for the build.
+    static final String NOT_WAITED = "The time ran out while Eclipse was building, so the compile errors after the "
+                                     + "change were not collected. The change is applied. Call get_problems on the "
+                                     + "changed files once the build ends.";
+
     private Refactorings() {
         // Static functions only
     }
@@ -125,15 +132,27 @@ final class Refactorings {
                                                          done.moves(),
                                                          done.decision().warnings(),
                                                          done.decision().infos(),
-                                                         List.of()),
+                                                         List.of(),
+                                                         true),
                                done.other());
         }
 
         // Outside the job: waiting for the build from inside one that holds a rule can deadlock
-        call.build(List.<IResource>copyOf(done.changed()));
+        boolean checked;
+        try {
+            checked = call.buildAfterChange(List.<IResource> copyOf(done.changed()));
+        }
+        catch (OperationCanceledException _) {
+            // The change is applied; the agent must learn that even when the wait for the build ran out
+            call.note(NOT_WAITED);
+            checked = false;
+        }
+
         List<Problems.Problem> errors = new ArrayList<>();
-        for (IFile file : done.changed()) {
-            errors.addAll(Problems.collect(file, IMarker.SEVERITY_ERROR, paths));
+        if (checked) {
+            for (IFile file : done.changed()) {
+                errors.addAll(Problems.collect(file, IMarker.SEVERITY_ERROR, paths));
+            }
         }
 
         return new Outcome(done.diffs(),
@@ -141,8 +160,32 @@ final class Refactorings {
                                                      done.moves(),
                                                      done.decision().warnings(),
                                                      done.decision().infos(),
-                                                     errors),
+                                                     errors,
+                                                     checked),
                            done.other());
+    }
+
+    /// The failure of a change that stopped part way: what went wrong, and the files it changed already. Absent when it
+    /// changed no file.
+    private static @Nullable ToolFailure partly(Request request, //
+                                                Exception failure,
+                                                Map<IFile, String> before,
+                                                PathContext paths) throws ToolFailure {
+        List<String> touched = new ArrayList<>();
+        for (Map.Entry<IFile, String> entry : before.entrySet()) {
+            IFile file = entry.getKey();
+            if (file.exists() == false || entry.getValue().equals(Edits.read(List.of(file)).get(file)) == false) {
+                touched.add(paths.output(file));
+            }
+        }
+
+        if (touched.isEmpty()) {
+            return null;
+        }
+
+        String reason = failure instanceof CoreException core ? core.getStatus().getMessage() : failure.getMessage();
+        return new ToolFailure(("The %s failed part way: %s These files were changed already, and Edit > Undo may not "
+                                + "revert them: %s").formatted(request.action(), reason, String.join(", ", touched)));
     }
 
     private static Done perform(Request request,
@@ -179,7 +222,18 @@ final class Refactorings {
         }
 
         Map<IFile, String> before = Edits.read(files);
-        Map<IFile, IFile> moved = Edits.perform(change, request.undoName(), rule, monitor);
+        Map<IFile, IFile> moved;
+        try {
+            moved = Edits.perform(change, request.undoName(), rule, monitor);
+        }
+        catch (ToolFailure | CoreException | RuntimeException e) {
+            ToolFailure partial = partly(request, e, before, paths);
+            if (partial != null) {
+                throw partial;
+            }
+
+            throw e;
+        }
 
         List<String> moves = new ArrayList<>();
         moved.forEach((from, to) -> moves.add(paths.output(from) + " -> " + paths.output(to)));

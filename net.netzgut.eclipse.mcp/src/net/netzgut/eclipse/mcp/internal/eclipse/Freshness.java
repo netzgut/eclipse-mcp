@@ -149,6 +149,49 @@ public final class Freshness {
         }
     }
 
+    /// The note when the build after a change could not run, so its compile errors were not collected.
+    public static final String NOT_CHECKED = "Eclipse was building, so the compile errors after the change were not "
+                                             + "collected. Call get_problems on the changed files once the build ends.";
+
+    /// Waits for, or runs, the build after a change this server made through the workspace, such as a refactoring.
+    /// Nothing is refreshed: the workspace already knows the change. The projects that depend on the changed ones are
+    /// built too.
+    ///
+    /// @return notes for the result: [#NOT_CHECKED] when a build held the workspace, [#NOT_BUILT] when nothing was
+    ///         built, else which projects were built, or empty when the auto-build ran
+    public static List<String> afterChange(Collection<IResource> resources, //
+                                           Build build,
+                                           IProgressMonitor monitor) throws CoreException {
+        Set<IProject> projects = new LinkedHashSet<>();
+        for (IResource resource : resources) {
+            IProject project = resource.getProject();
+            if (project != null && project.isOpen()) {
+                projects.add(project);
+            }
+        }
+
+        projects.addAll(required(projects));
+        projects.addAll(dependents(projects));
+        return build(projects, build, monitor).stream() //
+                                              .map(note -> BUSY.equals(note) ? NOT_CHECKED : note)
+                                              .toList();
+    }
+
+    /// Every open project that requires one of the given ones, transitively.
+    private static Set<IProject> dependents(Set<IProject> projects) throws CoreException {
+        Set<IProject> dependents = new LinkedHashSet<>();
+        for (IProject candidate : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+            if (candidate.isOpen() && projects.contains(candidate) == false) {
+                Set<IProject> requires = required(List.of(candidate));
+                if (requires.stream().anyMatch(projects::contains)) {
+                    dependents.add(candidate);
+                }
+            }
+        }
+
+        return dependents;
+    }
+
     /// Refreshes only `resource`, for a call that reads its text alone, such as an outline. The projects it requires
     /// and the build cannot change that text, so neither is refreshed nor waited for.
     ///

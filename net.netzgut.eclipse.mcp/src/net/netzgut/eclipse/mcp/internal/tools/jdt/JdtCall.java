@@ -102,10 +102,14 @@ final class JdtCall {
         this.notes.addAll(Freshness.ensure(List.of(resource), this.build, this.monitor));
     }
 
-    /// Refreshes the resources and waits for, or runs, the build, such as after a refactoring changed them. Call it
-    /// outside every job.
-    void build(Collection<IResource> resources) throws CoreException {
-        this.notes.addAll(Freshness.ensure(resources, this.build, this.monitor));
+    /// Waits for, or runs, the build after a change this call made through the workspace, such as a refactoring. Call
+    /// it outside every job.
+    ///
+    /// @return whether the build ran, so the problem markers belong to the changed code
+    boolean buildAfterChange(Collection<IResource> resources) throws CoreException {
+        List<String> added = Freshness.afterChange(resources, this.build, this.monitor);
+        this.notes.addAll(added);
+        return added.contains(Freshness.NOT_CHECKED) == false && added.contains(Freshness.NOT_BUILT) == false;
     }
 
     /// Refreshes only one file from disk, for a call that reads its text alone.

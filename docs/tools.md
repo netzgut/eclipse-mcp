@@ -251,7 +251,7 @@ One read returns at most 100'000 characters.
 
 Edit tools save what they change and return a diff.
 They refuse a file with unsaved changes.
-_Edit > Undo_ in Eclipse reverts a rename, Organize Imports and a format.
+_Edit > Undo_ in Eclipse reverts a refactoring, Organize Imports and a format.
 
 ### Refactorings
 
@@ -264,7 +264,11 @@ These rules hold for every refactoring tool.
   The same call with `acceptWarnings: true` applies it, and lists the warnings in `warnings`.
   Eclipse warns, for example, when a file the refactoring touches already has compile errors.
 - After the change, the result lists the compile errors in the changed files under `errors`.
-  With _Build Automatically_ off and the build and test tier off, nothing is built, and a note says the errors may be stale.
+  The projects that depend on the changed ones are built too.
+  When the build could not run, `errorsChecked` is `false` and a note says why.
+  That happens while another build holds the workspace, when the time runs out during the build, and with _Build Automatically_ off and the build and test tier off.
+- A refactoring that has started runs to its end, even when the time runs out.
+  If it fails part way, the refusal lists the files it changed already.
 - _Edit > Undo_ in Eclipse reverts the change.
 
 ### `rename_symbol`

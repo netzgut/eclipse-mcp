@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -231,6 +232,23 @@ class EditToolsTest {
             assertTrue(diff.contains("+++ /edit-tools/src/com/renamed/App.java"), diff);
             assertTrue(diff.contains("+package com.renamed;"), diff);
             assertFalse(diff.contains("-class App {"), diff);
+        }
+
+        @Test
+        void shouldRenameAPackageThatHoldsABinaryFile() throws ToolFailure, CoreException {
+            // ARRANGE
+            byte[] icon = { (byte) 0x89, 'P', 'N', 'G', (byte) 0xFF, (byte) 0xFE, 0 };
+            project().project().getFile("src/com/example/icon.png").create(new ByteArrayInputStream(icon), true, null);
+
+            // ACT
+            JsonObject result =
+                structured(new RenameSymbolTool(EditToolsTest.this.environment),
+                           "{\"path\":\"/edit-tools/src/com/example/App.java\",\"line\":1,"
+                                                                                 + "\"name\":\"com.example\",\"newName\":\"com.renamed\"}");
+
+            // ASSERT
+            assertTrue(diff(result, "App.java").contains("+package com.renamed;"), result.toString());
+            assertTrue(project().project().getFile("src/com/renamed/icon.png").exists());
         }
 
         @Test

@@ -41,14 +41,16 @@ public final class EditResult {
     /// @param warnings the warnings the agent accepted
     /// @param infos   Eclipse's infos about the change
     /// @param errors  the compile errors in the changed files after the change; empty for a preview
+    /// @param errorsChecked whether `errors` was collected after the build; false when the build could not run
     public record Refactored(boolean preview,
                              List<String> moves,
                              List<String> warnings,
                              List<String> infos,
-                             List<Problems.Problem> errors) {
+                             List<Problems.Problem> errors,
+                             boolean errorsChecked) {
 
         /// Nothing added, as for an edit that is not a refactoring.
-        public static final Refactored NONE = new Refactored(false, List.of(), List.of(), List.of(), List.of());
+        public static final Refactored NONE = new Refactored(false, List.of(), List.of(), List.of(), List.of(), true);
 
         public Refactored {
             moves = List.copyOf(moves);
@@ -76,6 +78,8 @@ public final class EditResult {
                                          "infos": {"type": "array", "items": {"type": "string"}},
                                          "errors": {"type": "array", "items": %s,
                                                     "description": "Compile errors in the changed files after the change"},
+                                         "errorsChecked": {"type": "boolean",
+                                                           "description": "false when the errors after the change were not collected"},
                                          "notes": {"type": "array", "items": {"type": "string"}}},
                                        "required": ["files", "changedLines"]}
                                       """.formatted(Location.SCHEMA_PROPERTIES, Problems.SCHEMA)).getAsJsonObject();
@@ -164,6 +168,10 @@ public final class EditResult {
             JsonArray errors = new JsonArray();
             refactored.errors().forEach(error -> errors.add(Problems.json(error)));
             json.add("errors", errors);
+        }
+
+        if (refactored.preview() == false && refactored.errorsChecked() == false) {
+            json.addProperty("errorsChecked", false);
         }
 
         addStrings(json, "notes", notes);
