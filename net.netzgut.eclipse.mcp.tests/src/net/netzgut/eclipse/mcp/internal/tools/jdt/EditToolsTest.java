@@ -355,6 +355,312 @@ class EditToolsTest {
     }
 
     @Nested
+    class Move {
+
+        private static final String UTIL = """
+            package com.example;
+
+            class Util {
+
+                static int twice(int x) {
+                    return x * 2;
+                }
+
+                int use() {
+                    return twice(3);
+                }
+            }
+            """;
+
+        @Test
+        void shouldMoveATypeToAnExistingPackageWithItsReferences() throws ToolFailure, CoreException, IOException {
+            // ARRANGE
+            project().write("com/other/Other.java", "package com.other;\n\npublic class Other {\n}\n");
+
+            // ACT
+            call(new MoveSymbolTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.other\"}");
+
+            // ASSERT
+            assertFalse(file("Greeter.java").exists());
+            assertTrue(diskAt("com/other/Greeter.java").startsWith("package com.other;"));
+            assertTrue(disk("App.java").contains("import com.other.Greeter;"), disk("App.java"));
+        }
+
+        @Test
+        void shouldCreateAMissingPackage() throws ToolFailure, IOException {
+            // ACT
+            ToolResult result = call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                     "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.fresh\"}");
+
+            // ASSERT
+            assertTrue(diskAt("com/fresh/Greeter.java").startsWith("package com.fresh;"));
+            assertTrue(result.text().contains("a second one the package"), result.text());
+        }
+
+        @Test
+        void shouldRefuseToPreviewAMoveIntoAMissingPackage() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.fresh\",\"preview\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("does not exist yet"), failure.getMessage());
+            assertFalse(project().project().getFolder("src/com/fresh").exists());
+        }
+
+        @Test
+        void shouldMoveATypeToAPackageInAnotherProject() throws ToolFailure, CoreException, IOException {
+            try (TestJavaProject other = new TestJavaProject("edit-tools-other")) {
+                // ARRANGE
+                other.write("com/shared/Shared.java", "package com.shared;\n\npublic class Shared {\n}\n");
+                project().requires(other);
+
+                // ACT
+                call(new MoveSymbolTool(EditToolsTest.this.environment),
+                     "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.shared\","
+                                                                       + "\"sourceFolder\":\"/edit-tools-other/src\"}");
+
+                // ASSERT
+                assertTrue(other.project().getFile("src/com/shared/Greeter.java").exists());
+                assertTrue(disk("App.java").contains("import com.shared.Greeter;"), disk("App.java"));
+            }
+        }
+
+        @Test
+        void shouldMoveAStaticMethodWithItsCallers() throws ToolFailure, CoreException, IOException {
+            // ARRANGE
+            project().write("com/example/Util.java", UTIL);
+
+            // ACT
+            call(new MoveSymbolTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Util#twice(int)\",\"targetType\":\"com.example.Greeter\"}");
+
+            // ASSERT
+            assertTrue(disk("Greeter.java").contains("static int twice(int x)"), disk("Greeter.java"));
+            assertTrue(disk("Util.java").contains("Greeter.twice(3)"), disk("Util.java"));
+        }
+
+        @Test
+        void shouldLeaveADeprecatedDelegate() throws ToolFailure, CoreException, IOException {
+            // ARRANGE
+            project().write("com/example/Util.java", UTIL);
+
+            // ACT
+            call(new MoveSymbolTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Util#twice(int)\",\"targetType\":\"com.example.Greeter\","
+                                                                       + "\"keepDelegate\":true}");
+
+            // ASSERT
+            assertTrue(disk("Util.java").contains("@deprecated Use {@link Greeter#twice(int)} instead"), disk("Util.java"));
+            assertTrue(disk("Greeter.java").contains("static int twice(int x)"), disk("Greeter.java"));
+        }
+
+        @Test
+        void shouldRefuseAnInstanceMethod() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter#greet(String)\",\"targetType\":\"com.example.App\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("instance method"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseATypeThatSharesItsFile() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Circle\",\"package\":\"com.other\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("Shapes, Circle"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseAMoveOntoAFileOfTheSameName() throws CoreException, IOException {
+            // ARRANGE
+            String other = "package com.other;\n\npublic class Greeter {\n}\n";
+            project().write("com/other/Greeter.java", other);
+
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.other\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("already holds a Greeter.java"), failure.getMessage());
+            assertEquals(GREETER, disk("Greeter.java"));
+            assertEquals(other, diskAt("com/other/Greeter.java"));
+        }
+
+        @Test
+        void shouldRefuseAMoveOntoAMethodOfTheSameSignature() throws CoreException, IOException {
+            // ARRANGE
+            project().write("com/example/Util.java", UTIL);
+            project().write("com/example/Doubler.java",
+                            "package com.example;\n\nclass Doubler {\n\n    static int twice(int y) {\n        return y + y;\n    }\n}\n");
+
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Util#twice(int)\",\"targetType\":\"com.example.Doubler\","
+                                                                                       + "\"acceptWarnings\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().startsWith("Eclipse refuses the move"), failure.getMessage());
+            assertEquals(UTIL, disk("Util.java"));
+        }
+    }
+
+    @Nested
+    class Inline {
+
+        private static final String CALC = """
+            package com.example;
+
+            class Calc {
+
+                static final int LIMIT = 10;
+
+                int count = 1;
+
+                int twice(int x) {
+                    return x * 2;
+                }
+
+                int use() {
+                    int base = 4;
+                    return twice(base + 1) + LIMIT;
+                }
+
+                int fact(int n) {
+                    return n <= 1 ? 1 : n * fact(n - 1);
+                }
+            }
+            """;
+
+        @BeforeEach
+        void writeCalc() throws CoreException {
+            project().write("com/example/Calc.java", CALC);
+        }
+
+        @Test
+        void shouldInlineAMethodAndRemoveIt() throws ToolFailure, IOException {
+            // ACT
+            call(new InlineSymbolTool(EditToolsTest.this.environment), "{\"symbol\":\"com.example.Calc#twice(int)\"}");
+
+            // ASSERT
+            String calc = disk("Calc.java");
+            assertFalse(calc.contains("int twice(int x)"), calc);
+            assertTrue(calc.contains("(base + 1) * 2"), calc);
+        }
+
+        @Test
+        void shouldKeepTheMethodWhenAsked() throws ToolFailure, IOException {
+            // ACT
+            call(new InlineSymbolTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Calc#twice(int)\",\"keepDeclaration\":true}");
+
+            // ASSERT
+            String calc = disk("Calc.java");
+            assertTrue(calc.contains("int twice(int x)"), calc);
+            assertTrue(calc.contains("(base + 1) * 2"), calc);
+        }
+
+        @Test
+        void shouldInlineALocalVariable() throws ToolFailure, IOException {
+            // ACT
+            call(new InlineSymbolTool(EditToolsTest.this.environment),
+                 "{\"path\":\"/edit-tools/src/com/example/Calc.java\",\"line\":14,\"name\":\"base\"}");
+
+            // ASSERT
+            String calc = disk("Calc.java");
+            assertFalse(calc.contains("int base = 4;"), calc);
+            assertTrue(calc.contains("twice(4 + 1)"), calc);
+        }
+
+        @Test
+        void shouldInlineAConstantAndRemoveIt() throws ToolFailure, IOException {
+            // ACT
+            call(new InlineSymbolTool(EditToolsTest.this.environment), "{\"symbol\":\"com.example.Calc#LIMIT\"}");
+
+            // ASSERT
+            String calc = disk("Calc.java");
+            assertFalse(calc.contains("LIMIT"), calc);
+            assertTrue(calc.contains("+ 10;"), calc);
+        }
+
+        @Test
+        void shouldKeepTheConstantWhenAsked() throws ToolFailure, IOException {
+            // ACT
+            call(new InlineSymbolTool(EditToolsTest.this.environment),
+                 "{\"symbol\":\"com.example.Calc#LIMIT\",\"keepDeclaration\":true}");
+
+            // ASSERT
+            String calc = disk("Calc.java");
+            assertTrue(calc.contains("static final int LIMIT = 10;"), calc);
+            assertTrue(calc.contains("+ 10;"), calc);
+        }
+
+        @Test
+        void shouldRefuseAFieldThatIsNotAConstant() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new InlineSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Calc#count\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("count is not a constant"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseToKeepALocalVariable() {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new InlineSymbolTool(EditToolsTest.this.environment),
+                                        "{\"path\":\"/edit-tools/src/com/example/Calc.java\",\"line\":14,"
+                                                                                       + "\"name\":\"base\",\"keepDeclaration\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("always removes it"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseARecursiveMethod() throws IOException {
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new InlineSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Calc#fact(int)\",\"acceptWarnings\":true}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("recursive"), failure.getMessage());
+            assertEquals(CALC, disk("Calc.java"));
+        }
+
+        @Test
+        void shouldPreviewAnInlineWithoutChangingAnything() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(new InlineSymbolTool(EditToolsTest.this.environment),
+                                           "{\"symbol\":\"com.example.Calc#LIMIT\",\"preview\":true}");
+
+            // ASSERT
+            assertTrue(diff(result, "Calc.java").contains("+        return twice(base + 1) + 10;"), result.toString());
+            assertEquals(CALC, disk("Calc.java"));
+        }
+    }
+
+    @Nested
     class OrganizeImports {
 
         @Test
@@ -623,6 +929,12 @@ class EditToolsTest {
 
     private String disk(String name) throws IOException {
         Path location = file(name).getLocation().toPath();
+        return Files.readString(location, StandardCharsets.UTF_8);
+    }
+
+    /// A file below `src`, such as `com/other/Greeter.java`.
+    private String diskAt(String relativePath) throws IOException {
+        Path location = project().project().getFile("src/" + relativePath).getLocation().toPath();
         return Files.readString(location, StandardCharsets.UTF_8);
     }
 

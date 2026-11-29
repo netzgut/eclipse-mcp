@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 37 tools in five tiers.
+The server offers 39 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -277,6 +277,29 @@ Overriding methods are renamed with the method.
 
 A rename Eclipse warns about is refused unless `acceptWarnings` is set.
 Earlier versions applied it and listed the warnings.
+
+### `move_symbol`
+
+Moves a Java element with Eclipse's move refactoring and updates every reference.
+
+- A top-level type moves to `package`, with its file.
+  - `sourceFolder` names a source folder in another folder or project; by default the type stays in its own.
+  - A missing package is created as a step of its own, so _Edit > Undo_ takes two steps.
+    A preview of such a move is refused, because the package does not exist yet.
+  - A file that holds more than one type is refused: the move would take them all.
+  - A destination that already holds a file of the same name is refused.
+- A static method, field or constant moves to `targetType`, given by its full name.
+  `keepDelegate: true` leaves a deprecated delegate at the old place.
+- Anything else, such as an instance method or a nested type, is refused.
+
+### `inline_symbol`
+
+Inlines a method, a local variable or a constant at every use, and removes its declaration.
+
+- A constant is a `static final` field, or a field of an interface.
+- `keepDeclaration: true` keeps a method or constant, such as one also used outside the workspace.
+  A local variable is always removed.
+- A recursive method cannot be inlined.
 
 ### `organize_imports`
 

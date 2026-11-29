@@ -65,6 +65,8 @@ import net.netzgut.eclipse.mcp.internal.tools.jdt.GetJavadocTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetOutlineTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetQuickFixesTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetTypeHierarchyTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.InlineSymbolTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.MoveSymbolTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.OrganizeImportsTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.RenameSymbolTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.EclipseResources;
@@ -253,6 +255,8 @@ public class Activator implements BundleActivator {
         all.add(new RunTestsTool(environment));
         all.add(new GetTestResultsTool(environment));
         all.add(new RenameSymbolTool(environment));
+        all.add(new MoveSymbolTool(environment));
+        all.add(new InlineSymbolTool(environment));
         all.add(new OrganizeImportsTool(environment));
         all.add(new FormatCodeTool(environment));
         all.add(new ApplyQuickFixTool(environment));
