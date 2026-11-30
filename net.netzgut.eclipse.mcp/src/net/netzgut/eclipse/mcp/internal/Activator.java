@@ -68,6 +68,7 @@ import net.netzgut.eclipse.mcp.internal.tools.jdt.FormatCodeTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetCallHierarchyTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetDefinitionTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetJavadocTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.GetSourceTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetOutlineTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetQuickFixesTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.GetTypeHierarchyTool;
@@ -243,6 +244,7 @@ public class Activator implements BundleActivator {
                                        new GetCallHierarchyTool(environment),
                                        new GetOutlineTool(environment),
                                        new GetJavadocTool(environment),
+                                       new GetSourceTool(environment),
                                        new GetQuickFixesTool(environment),
                                        new ListLaunchConfigsTool(environment),
                                        new ListLaunchesTool(environment),

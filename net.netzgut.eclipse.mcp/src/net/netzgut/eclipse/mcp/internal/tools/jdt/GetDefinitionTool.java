@@ -32,7 +32,8 @@ public final class GetDefinitionTool extends JdtTool {
                                               + "qualified name, location and declaration source, cut at "
                                               + MAX_SOURCE_LINES
                                               + " lines. Library "
-                                              + "symbols have source only when it is attached.";
+                                              + "symbols have source only when it is attached. For a whole type, or a symbol by name only, use "
+                                              + "get_source.";
 
     private static final String INPUT_SCHEMA = """
                                                {"type": "object", "properties": {%s},

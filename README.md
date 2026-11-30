@@ -127,7 +127,7 @@ The active editor, the selection and the problems of a project are also MCP reso
 
 See also: [Tools documentation](docs/tools.md)
 
-### Read (19 tools)
+### Read (20 tools)
 
 | Tier   | Tool                   | What it does                                                             |
 | ------ | ---------------------- | ------------------------------------------------------------------------ |
@@ -145,6 +145,7 @@ See also: [Tools documentation](docs/tools.md)
 | read   | `get_call_hierarchy`   | callers or callees, to a depth of five                                   |
 | read   | `get_outline`          | the types and members of a file                                          |
 | read   | `get_javadoc`          | the Javadoc of a symbol                                                  |
+| read   | `get_source`           | the source of any type or member by name, library types included         |
 | read   | `get_quick_fixes`      | the quick fixes for a problem                                            |
 | read   | `list_launch_configs`  | run configurations, and whether the agent may start them                 |
 | read   | `list_launches`        | launches with id, origin and exit code                                   |

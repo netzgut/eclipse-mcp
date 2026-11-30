@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 44 tools in five tiers.
+The server offers 45 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -194,6 +194,7 @@ It returns the kind, qualified name, location and declaration source.
 
 The source is cut at 100 lines.
 A library symbol has source only when it is attached.
+For a whole type, or a symbol you know only by name, use `get_source`.
 
 ### `get_type_hierarchy`
 
@@ -238,6 +239,24 @@ A method without one inherits the comment of the method it overrides.
 A record component reads the record's `@param`.
 
 A library symbol needs attached source.
+For the code itself, use `get_source`.
+
+### `get_source`
+
+Returns the source of a type or member by qualified name, anywhere on the classpath.
+`symbol` takes the form `java.util.List#add(Object)`, as the other Java tools return it.
+
+- A top-level type returns its whole file, from the package line on.
+- A nested type returns its own source, Javadoc included.
+- A method or field returns its own source with its Javadoc, in one piece.
+- A type comes in pages of 400 lines, with `cursor` for the next page.
+- Each line of the text starts with its line number in the file.
+  The structured `source` has no numbers, and `startLine` and `endLine` place it in the file.
+- A library type names its source attachment.
+- A library without attached source returns the outline of the class file, with a note.
+  The outline has no line numbers.
+
+For a symbol named where it is used, use `get_definition`.
 
 ### `get_quick_fixes`
 

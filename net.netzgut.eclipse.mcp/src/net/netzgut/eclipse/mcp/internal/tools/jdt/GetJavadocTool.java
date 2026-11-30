@@ -50,7 +50,7 @@ public final class GetJavadocTool extends JdtTool {
         "Returns the Javadoc of a Java type, method, field or package as written in its source, without the "
                                               + "comment markers. Works for /** */ and /// comments. A method without one inherits it from the "
                                               + "method it overrides, and {@inheritDoc} is filled in; from then names that method. A record "
-                                              + "component reads the record's @param. Library symbols need attached source.";
+                                              + "component reads the record's @param. Library symbols need attached source. For the code itself, use get_source.";
 
     private static final String INPUT_SCHEMA = """
                                                {"type": "object", "properties": {%s},

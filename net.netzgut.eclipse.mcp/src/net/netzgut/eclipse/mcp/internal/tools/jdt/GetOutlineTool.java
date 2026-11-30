@@ -10,6 +10,7 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IMember;
 import org.eclipse.jdt.core.ISourceRange;
 import org.eclipse.jdt.core.IType;
+import org.eclipse.jdt.core.ITypeRoot;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -99,9 +100,19 @@ public final class GetOutlineTool extends JdtTool {
                                    .json(GetOutlineTool::json));
     }
 
+    /// The outline of `member`: itself and every member inside it, in source order. Works on a class file too, whose
+    /// members have no lines without attached source.
+    static List<Member> members(IMember member, //
+                                ITypeRoot root,
+                                JdtCall call) throws CoreException {
+        List<Member> members = new ArrayList<>();
+        add(member, 0, root, members, call);
+        return members;
+    }
+
     private static void add(IMember member,
                             int depth,
-                            ICompilationUnit unit,
+                            ITypeRoot root,
                             List<Member> members,
                             JdtCall call) throws CoreException {
         JavaElements.Located located = call.locate(member);
@@ -110,7 +121,7 @@ public final class GetOutlineTool extends JdtTool {
 
         ISourceRange range = JavaElements.sourceRange(member);
         if (range != null) {
-            endLine = call.lines().line(unit, range.getOffset() + Math.max(range.getLength() - 1, 0));
+            endLine = call.lines().line(root, range.getOffset() + Math.max(range.getLength() - 1, 0));
         }
 
         members.add(new Member(depth,
@@ -126,12 +137,12 @@ public final class GetOutlineTool extends JdtTool {
 
         for (IJavaElement child : member.getChildren()) {
             if (child instanceof IMember childMember) {
-                add(childMember, depth + 1, unit, members, call);
+                add(childMember, depth + 1, root, members, call);
             }
         }
     }
 
-    private static String line(Member member) {
+    static String line(Member member) {
         String modifiers = "";
         if (member.modifiers().isEmpty() == false) {
             modifiers = member.modifiers() + " ";
@@ -145,7 +156,7 @@ public final class GetOutlineTool extends JdtTool {
                                            member.signature());
     }
 
-    private static JsonObject json(Member member) {
+    static JsonObject json(Member member) {
         JsonObject json = new JsonObject();
         json.addProperty("depth", member.depth());
         json.addProperty("kind", member.kind());

@@ -6,15 +6,26 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
+import org.eclipse.core.resources.IFile;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.debug.core.DebugPlugin;
+import org.eclipse.jdt.core.IClasspathEntry;
+import org.eclipse.jdt.core.JavaCore;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -678,6 +689,115 @@ class JdtToolsTest {
         void shouldRejectAFileThatIsNotJava() {
             assertThrows(ToolFailure.class,
                          () -> call(new GetOutlineTool(environment()), "{\"path\":\"/jdt-tools/.project\"}"));
+        }
+    }
+
+    @Nested
+    class Source {
+
+        @Test
+        void shouldReturnTheWholeFileOfATopLevelType() throws ToolFailure {
+            // ACT
+            JsonObject result = source("{\"symbol\":\"com.example.Greeter\"}");
+
+            // ASSERT
+            assertTrue(result.get("source").getAsString().startsWith("package com.example;"), result.toString());
+            assertTrue(result.get("source").getAsString().contains("Greets people."), result.toString());
+            assertEquals(1, result.get("startLine").getAsInt());
+            assertFalse(result.has("nextCursor"));
+        }
+
+        @Test
+        void shouldReturnAMemberWithItsJavadoc() throws ToolFailure {
+            // ACT
+            ToolResult result = call(new GetSourceTool(environment()), "{\"symbol\":\"com.example.Greeter#greet(String)\"}");
+
+            // ASSERT
+            JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+            assertTrue(structured.get("source").getAsString().startsWith("/** Says hello"), structured.toString());
+            assertEquals(14, structured.get("startLine").getAsInt());
+            assertTrue(result.text().contains("    15\t    public String greet(String who) {"), result.text());
+        }
+
+        @Test
+        void shouldPageALongType() throws ToolFailure {
+            // ARRANGE
+            JsonObject first = source("{\"symbol\":\"com.example.Wide\"}");
+            String cursor = first.get("nextCursor").getAsString();
+
+            // ACT
+            JsonObject second = source("{\"symbol\":\"com.example.Wide\", \"cursor\":\"" + cursor + "\"}");
+
+            // ASSERT
+            assertEquals(GetSourceTool.PAGE_LINES, first.get("endLine").getAsInt());
+            assertEquals(GetSourceTool.PAGE_LINES + 1, second.get("startLine").getAsInt());
+        }
+
+        @Test
+        void shouldReturnOnlyTheRangeOfANestedType() throws ToolFailure {
+            // ACT
+            JsonObject result = source("{\"symbol\":\"com.example.Shadow.Inner\"}");
+
+            // ASSERT
+            String text = result.get("source").getAsString();
+            assertTrue(text.startsWith("static class Inner {"), text);
+            assertFalse(text.contains("class Shadow"), text);
+            assertTrue(result.get("startLine").getAsInt() > 1, result.toString());
+        }
+
+        @Test
+        void shouldReturnTheAttachedSourceOfAJdkType() throws ToolFailure {
+            // ACT
+            JsonObject result = source("{\"symbol\":\"java.lang.Runnable\"}");
+
+            // ASSERT
+            Assumptions.assumeTrue(result.has("source"), "The test JRE has no attached source");
+            assertTrue(result.get("source").getAsString().contains("interface Runnable"), result.toString());
+        }
+
+        @Test
+        void shouldReturnTheOutlineWithoutAttachedSource() throws CoreException, IOException, ToolFailure {
+            try (TestJavaProject library = new TestJavaProject("jdt-nosource")) {
+                // ARRANGE
+                IFile jar = library.project().getFile("annotations.jar");
+                jar.create(new ByteArrayInputStream(jarOf(NullMarked.class)), true, new NullProgressMonitor());
+                List<IClasspathEntry> classpath = new ArrayList<>(List.of(library.javaProject().getRawClasspath()));
+                classpath.add(JavaCore.newLibraryEntry(jar.getFullPath(), null, null));
+                library.javaProject()
+                       .setRawClasspath(classpath.toArray(IClasspathEntry[]::new), new NullProgressMonitor());
+
+                // ACT
+                ToolResult result = call(new GetSourceTool(environment()),
+                                         "{\"symbol\":\"org.jspecify.annotations.NullMarked\"}");
+
+                // ASSERT
+                JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+                assertFalse(structured.has("source"), structured.toString());
+                assertEquals(1, structured.getAsJsonArray("outline").size(), structured.toString());
+                assertTrue(result.text().contains("No source is attached"), result.text());
+            }
+        }
+
+        private JsonObject source(String arguments) throws ToolFailure {
+            return structured(new GetSourceTool(environment()), arguments);
+        }
+
+        /// A jar that holds the class file of `type` and nothing else.
+        private static byte[] jarOf(Class<?> type) throws IOException {
+            String entry = type.getName().replace('.', '/') + ".class";
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (JarOutputStream jar = new JarOutputStream(bytes);
+                 InputStream classFile = type.getResourceAsStream(type.getSimpleName() + ".class")) {
+                if (classFile == null) {
+                    throw new IOException("No class file for " + type.getName());
+                }
+
+                jar.putNextEntry(new JarEntry(entry));
+                classFile.transferTo(jar);
+                jar.closeEntry();
+            }
+
+            return bytes.toByteArray();
         }
     }
 
