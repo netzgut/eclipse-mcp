@@ -2,10 +2,12 @@ package net.netzgut.eclipse.mcp.internal.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -15,6 +17,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.eclipse.core.runtime.IPath;
+import org.eclipse.core.runtime.Platform;
 import org.eclipse.debug.core.DebugPlugin;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -26,13 +30,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import net.netzgut.eclipse.mcp.internal.Activator;
 import net.netzgut.eclipse.mcp.internal.eclipse.LaunchRegistry;
 import net.netzgut.eclipse.mcp.internal.eclipse.debug.Debugger;
+import net.netzgut.eclipse.mcp.internal.protocol.CallContext;
 import net.netzgut.eclipse.mcp.internal.protocol.Implementation;
 import net.netzgut.eclipse.mcp.internal.protocol.McpServer;
+import net.netzgut.eclipse.mcp.internal.protocol.ToolResult;
 import net.netzgut.eclipse.mcp.internal.settings.PathMapping;
 import net.netzgut.eclipse.mcp.internal.settings.Settings;
 import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.tools.Arguments;
+import net.netzgut.eclipse.mcp.internal.tools.BaseTool;
 import net.netzgut.eclipse.mcp.internal.tools.TierResources;
 import net.netzgut.eclipse.mcp.internal.tools.TierTool;
 import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
@@ -47,7 +56,7 @@ import net.netzgut.eclipse.mcp.internal.tools.read.GetProblemsTool;
 @NullMarked
 class SecuritySuiteTest {
 
-    private static final String TOKEN = "suite-token";
+    private static final String TOKEN = "suite-token-5e1c9b7d";
 
     private final AtomicReference<Settings> settings = new AtomicReference<>(Settings.defaults("ws"));
     private final LaunchRegistry            launches =
@@ -64,7 +73,7 @@ class SecuritySuiteTest {
                                                   "9.9.9");
         GetProblemsTool problems = new GetProblemsTool(environment);
         GetEditorContextTool editorContext = new GetEditorContextTool(environment);
-        List<TierTool> tools = List.of(problems, editorContext, new BuildTool(environment));
+        List<TierTool> tools = List.of(problems, editorContext, new BuildTool(environment), new FailingTool());
 
         ToolRegistry registry = new ToolRegistry(tools, () -> this.settings.get().tiers());
         TierResources resources = new TierResources(new EclipseResources(editorContext, problems),
@@ -76,7 +85,7 @@ class SecuritySuiteTest {
                                          registry,
                                          resources,
                                          McpServer.Observer.NONE,
-                                         this.errors::add);
+                                         this::logError);
 
         TransportConfig config = new TransportConfig(InetAddress.getLoopbackAddress(),
                                                      0,
@@ -85,7 +94,7 @@ class SecuritySuiteTest {
                                                      Set.of(),
                                                      Duration.ofSeconds(1));
 
-        this.transport = McpHttpTransport.start(config, server, this.errors::add);
+        this.transport = McpHttpTransport.start(config, server, this::logError);
     }
 
     @AfterEach
@@ -163,6 +172,44 @@ class SecuritySuiteTest {
         assertTrue(refused(called), called.toString());
     }
 
+    @Test
+    void shouldKeepTheTokenOutOfTheErrorLog() throws IOException {
+        // ARRANGE
+        IPath location = Platform.getLogFileLocation();
+        assertNotNull(location);
+        Path log = location.toPath();
+
+        // ACT
+        send("tools/list", null, "{}");
+        JsonObject failed = send("tools/call", FailingTool.NAME, "{\"name\":\"fail\",\"arguments\":{}}");
+        RawHttp.Response wrong = post("tools/list", null, "{}", "Bearer wrong-" + TOKEN);
+
+        // ASSERT
+        assertTrue(refused(failed), failed.toString());
+        assertEquals(401, wrong.status(), wrong.body());
+        String text = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+        assertTrue(text.contains(FailingTool.MESSAGE), "The failure was not logged");
+        assertFalse(text.contains(TOKEN), "The token reached the error log");
+        this.errors.removeIf(SecuritySuiteTest::isPlannedFailure);
+    }
+
+    /// Whether `error` is the failure of [FailingTool], or wraps it.
+    private static boolean isPlannedFailure(Throwable error) {
+        for (@Nullable Throwable current = error; current != null; current = current.getCause()) {
+            if (FailingTool.MESSAGE.equals(current.getMessage())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// Records what the server reports, and logs it as the plugin does.
+    private void logError(Throwable error) {
+        this.errors.add(error);
+        Activator.logError("MCP tool failed", error);
+    }
+
     private void tiers(Set<Tier> tiers) {
         Settings defaults = Settings.defaults("ws");
         this.settings.set(new Settings(true,
@@ -188,6 +235,15 @@ class SecuritySuiteTest {
     }
 
     private JsonObject send(String method, @Nullable String name, String params) throws IOException {
+        RawHttp.Response response = post(method, name, params, "Bearer " + TOKEN);
+        assertEquals(200, response.status(), response.body());
+        return JsonParser.parseString(lastMessage(response.body())).getAsJsonObject();
+    }
+
+    private RawHttp.Response post(String method, //
+                                  @Nullable String name,
+                                  String params,
+                                  String authorization) throws IOException {
         JsonObject paramsObject = JsonParser.parseString(params).getAsJsonObject();
         paramsObject.add("_meta", JsonParser.parseString("""
             {"io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -203,18 +259,16 @@ class SecuritySuiteTest {
         if (current == null) {
             throw new IllegalStateException("No transport");
         }
-        RawHttp.Response response = RawHttp.request("POST") //
-                                           .header("Host", "127.0.0.1") //
-                                           .header("Authorization", "Bearer " + TOKEN) //
-                                           .header("Content-Type", "application/json") //
-                                           .header("Accept", "application/json, text/event-stream") //
-                                           .header("MCP-Protocol-Version", "2026-07-28") //
-                                           .header("Mcp-Method", method) //
-                                           .header("Mcp-Name", name) //
-                                           .body(body.toString()) //
-                                           .send(current.port());
-        assertEquals(200, response.status(), response.body());
-        return JsonParser.parseString(lastMessage(response.body())).getAsJsonObject();
+        return RawHttp.request("POST") //
+                      .header("Host", "127.0.0.1") //
+                      .header("Authorization", authorization) //
+                      .header("Content-Type", "application/json") //
+                      .header("Accept", "application/json, text/event-stream") //
+                      .header("MCP-Protocol-Version", "2026-07-28") //
+                      .header("Mcp-Method", method) //
+                      .header("Mcp-Name", name) //
+                      .body(body.toString()) //
+                      .send(current.port());
     }
 
     /// The body itself for a JSON answer; the last `data:` line for an event stream.
@@ -229,5 +283,22 @@ class SecuritySuiteTest {
             }
         }
         return last;
+    }
+
+    /// A tool that fails with an unexpected exception, which the server logs.
+    private static final class FailingTool extends BaseTool {
+
+        private static final String NAME    = "fail";
+        private static final String MESSAGE = "Failing on purpose for the token test";
+
+        private FailingTool() {
+            super(NAME, "Fail", "Always fails.", Tier.READ, "{\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false}", null);
+        }
+
+        @Override
+        protected ToolResult run(Arguments arguments, //
+                                 CallContext context) {
+            throw new IllegalStateException(MESSAGE);
+        }
     }
 }

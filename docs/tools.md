@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 42 tools in five tiers.
+The server offers 43 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -257,6 +257,44 @@ Pass the returned `nextOffset` to follow a running launch.
 
 The last million characters per launch are kept.
 One read returns at most 100'000 characters.
+
+### `read_error_log`
+
+Reads entries of the Eclipse error log, newest first.
+It refuses while _The agent may read the error log_ is off, and names that setting.
+
+- `severity` is the lowest severity: `error`, `warning` or `info`.
+  The default is `warning`.
+- `plugin` keeps only the entries of one plug-in id.
+- `since` keeps only entries after an ISO-8601 time.
+  A time without a zone is local time, as in the log.
+- `mark` keeps only entries written after an earlier call.
+- `limit` defaults to 20 and allows up to 100.
+  `limit: 0` returns only the mark.
+- `stackFrames` is the number of frames kept per throwable.
+  It defaults to 20 and allows up to 200.
+  A cut trace ends with `... N more frames`.
+
+Each entry has its time, severity, plug-in id, code, message, stack trace and child entries.
+The filters apply to the top entry. Its children stay with it.
+
+Every result has a `mark` for the end of the log.
+Get one with `limit: 0` before a step, and pass it after the step to see only what the step logged.
+A mark that no longer fits the file is reported, and the result starts at the beginning of the file.
+That happens when Eclipse rotated or emptied the log.
+
+The tool reads at most the last 4 MB of the log.
+`!SESSION` blocks are skipped, because they hold the command line and the system properties.
+
+Secrets are replaced by `[masked]`, and `masked` counts them:
+
+- the password in a URL such as `https://user:password@host`;
+- the value of a key that contains `password`, `passwd`, `pwd`, `secret`, `token`, `apikey`, `api_key`, `api-key` or `credential`;
+- the value after `Authorization:`, `Bearer` or `Basic`;
+- the server's own token.
+
+The masking knows these patterns only.
+A secret in another shape stays visible.
 
 ## Edit
 

@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -49,6 +50,7 @@ import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -696,6 +698,180 @@ class ReadToolsTest {
         project.open(new NullProgressMonitor());
         this.projects.add(project);
         return project;
+    }
+
+    @Nested
+    class ErrorLog {
+
+        private static final String LOG = """
+            !SESSION 2026-11-30 09:00:00.000 -----------------------------------------------
+            eclipse.buildId=4.41.0
+            Command-line arguments:  -os linux -data /home/someone/ws
+
+            !ENTRY org.a 4 0 2026-11-30 10:00:00.000
+            !MESSAGE first error
+            !STACK 0
+            java.lang.IllegalStateException: boom
+            \tat a.A.one(A.java:1)
+            \tat a.A.two(A.java:2)
+            \tat a.A.three(A.java:3)
+
+            !ENTRY org.b 2 0 2026-11-30 10:01:00.000
+            !MESSAGE a warning with password=hunter2
+
+            !ENTRY org.a 1 0 2026-11-30 10:02:00.000
+            !MESSAGE info only
+
+            """;
+
+        private final Path directory;
+
+        ErrorLog(@TempDir Path directory) {
+            this.directory = directory;
+        }
+
+        @Test
+        void shouldRefuseWhileTheSettingIsOff() throws IOException {
+            // ARRANGE
+            Path log = log(LOG);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> call(tool(log), "{}"));
+
+            // ASSERT
+            assertEquals("Reading the error log needs \"The agent may read the error log\" in Preferences > MCP Server.",
+                         failure.getMessage());
+        }
+
+        @Test
+        void shouldListWarningsAndErrorsNewestFirst() throws IOException, ToolFailure {
+            // ARRANGE
+            allowLog();
+            Path log = log(LOG);
+
+            // ACT
+            ToolResult result = call(tool(log), "{}");
+
+            // ASSERT
+            JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+            JsonArray entries = structured.getAsJsonArray("entries");
+            assertEquals(2, entries.size());
+            assertEquals("org.b", entries.get(0).getAsJsonObject().get("plugin").getAsString());
+            assertEquals("error", entries.get(1).getAsJsonObject().get("severity").getAsString());
+            assertFalse(result.text().contains("eclipse.buildId"), result.text());
+        }
+
+        @Test
+        void shouldMaskAPassword() throws IOException, ToolFailure {
+            // ARRANGE
+            allowLog();
+            Path log = log(LOG);
+
+            // ACT
+            ToolResult result = call(tool(log), "{\"plugin\":\"org.b\"}");
+
+            // ASSERT
+            JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+            JsonObject entry = structured.getAsJsonArray("entries").get(0).getAsJsonObject();
+            assertEquals("a warning with password=[masked]", entry.get("message").getAsString());
+            assertEquals(1, structured.get("masked").getAsInt());
+            assertFalse(result.text().contains("hunter2"), result.text());
+        }
+
+        @Test
+        void shouldFilterByPluginAndSeverity() throws IOException, ToolFailure {
+            // ARRANGE
+            allowLog();
+            Path log = log(LOG);
+
+            // ACT
+            JsonObject result = structured(tool(log), "{\"plugin\":\"org.a\",\"severity\":\"info\"}");
+
+            // ASSERT
+            JsonArray entries = result.getAsJsonArray("entries");
+            assertEquals(2, entries.size());
+            assertEquals("info only", entries.get(0).getAsJsonObject().get("message").getAsString());
+            assertEquals("first error", entries.get(1).getAsJsonObject().get("message").getAsString());
+        }
+
+        @Test
+        void shouldReturnOnlyTheEntriesAfterAMark() throws IOException, ToolFailure {
+            // ARRANGE
+            allowLog();
+            Path log = log(LOG);
+            ReadErrorLogTool tool = tool(log);
+            String mark = structured(tool, "{\"limit\":0}").get("mark").getAsString();
+            Files.writeString(log,
+                              "!ENTRY org.c 4 0 2026-11-30 10:03:00.000\n!MESSAGE later\n\n",
+                              StandardCharsets.UTF_8,
+                              StandardOpenOption.APPEND);
+
+            // ACT
+            JsonObject result = structured(tool, "{\"mark\":\"" + mark + "\"}");
+
+            // ASSERT
+            JsonArray entries = result.getAsJsonArray("entries");
+            assertEquals(1, entries.size());
+            assertEquals("later", entries.get(0).getAsJsonObject().get("message").getAsString());
+        }
+
+        @Test
+        void shouldReturnOnlyTheMarkForLimitZero() throws IOException, ToolFailure {
+            // ARRANGE
+            allowLog();
+            Path log = log(LOG);
+
+            // ACT
+            JsonObject result = structured(tool(log), "{\"limit\":0}");
+
+            // ASSERT
+            assertEquals(0, result.getAsJsonArray("entries").size());
+            assertFalse(result.get("mark").getAsString().isEmpty());
+        }
+
+        @Test
+        void shouldCutAStackTrace() throws IOException, ToolFailure {
+            // ARRANGE
+            allowLog();
+            Path log = log(LOG);
+
+            // ACT
+            JsonObject result = structured(tool(log), "{\"severity\":\"error\",\"stackFrames\":1}");
+
+            // ASSERT
+            JsonArray stack = result.getAsJsonArray("entries").get(0).getAsJsonObject().getAsJsonArray("stack");
+            assertEquals(JsonParser.parseString("""
+                                                ["java.lang.IllegalStateException: boom", "\\tat a.A.one(A.java:1)",
+                                                 "\\t... 2 more frames"]
+                                                """),
+                         stack);
+        }
+
+        private ReadErrorLogTool tool(Path log) {
+            return new ReadErrorLogTool(ReadToolsTest.this.environment, () -> log, () -> "server-token-0123456789");
+        }
+
+        private Path log(String content) throws IOException {
+            Path log = this.directory.resolve(".log");
+            Files.writeString(log, content, StandardCharsets.UTF_8);
+            return log;
+        }
+
+        private void allowLog() {
+            Settings defaults = Settings.defaults("ws");
+            ReadToolsTest.this.settings.set(new Settings(defaults.enabled(),
+                                                         defaults.label(),
+                                                         defaults.bindAddress(),
+                                                         defaults.port(),
+                                                         defaults.tiers(),
+                                                         defaults.launchAllowlist(),
+                                                         defaults.allowedOrigins(),
+                                                         defaults.pathMappings(),
+                                                         false,
+                                                         false,
+                                                         false,
+                                                         true));
+        }
     }
 
     private static void writeOnDisk(IProject project, String relativePath, String content) throws IOException {

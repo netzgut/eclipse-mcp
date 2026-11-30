@@ -127,7 +127,7 @@ The active editor, the selection and the problems of a project are also MCP reso
 
 See also: [Tools documentation](docs/tools.md)
 
-### Read (17 tools)
+### Read (18 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
@@ -148,6 +148,7 @@ See also: [Tools documentation](docs/tools.md)
 | read   | `list_launch_configs` | run configurations, and whether the agent may start them                 |
 | read   | `list_launches`       | launches with id, origin and exit code                                   |
 | read   | `read_console`        | the console output of a launch                                           |
+| read   | `read_error_log`      | entries of the error log, with secrets masked; off by default            |
 
 ### Edit (9 tools)
 

@@ -65,6 +65,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
     private @Nullable Text   launchAllowlist;
     private @Nullable Button agentMayStopUserLaunches;
     private @Nullable Button agentMayDebugUserLaunches;
+    private @Nullable Button agentMayReadErrorLog;
     private @Nullable Button askBeforeNewClients;
     private @Nullable Text   allowedOrigins;
     private @Nullable Text   pathMappings;
@@ -174,6 +175,11 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         return require(this.askBeforeNewClients);
     }
 
+    /// The checkbox that lets the agent read the error log, for tests.
+    Button agentMayReadErrorLogField() {
+        return require(this.agentMayReadErrorLog);
+    }
+
     /// The settings as entered, for tests.
     Settings entered() {
         return read();
@@ -252,6 +258,10 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         mayDebug.setText("The agent may debug launches I started");
         this.agentMayDebugUserLaunches = mayDebug;
 
+        Button mayReadLog = new Button(group, SWT.CHECK);
+        mayReadLog.setText("The agent may read the error log");
+        this.agentMayReadErrorLog = mayReadLog;
+
         Button ask = new Button(group, SWT.CHECK);
         ask.setText("Ask before a new client uses the server, until Eclipse closes");
         this.askBeforeNewClients = ask;
@@ -285,6 +295,7 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
         require(this.agentMayStopUserLaunches).setSelection(settings.agentMayStopUserLaunches());
         require(this.agentMayDebugUserLaunches).setSelection(settings.agentMayDebugUserLaunches());
         require(this.askBeforeNewClients).setSelection(settings.askBeforeNewClients());
+        require(this.agentMayReadErrorLog).setSelection(settings.agentMayReadErrorLog());
         require(this.allowedOrigins).setText(String.join("\n", settings.allowedOrigins()));
 
         String mappings = settings.pathMappings() //
@@ -329,7 +340,8 @@ public class McpPreferencePage extends PreferencePage implements IWorkbenchPrefe
                             mappings,
                             require(this.agentMayStopUserLaunches).getSelection(),
                             require(this.agentMayDebugUserLaunches).getSelection(),
-                            require(this.askBeforeNewClients).getSelection());
+                            require(this.askBeforeNewClients).getSelection(),
+                            require(this.agentMayReadErrorLog).getSelection());
     }
 
     private static List<String> lines(Text text) {

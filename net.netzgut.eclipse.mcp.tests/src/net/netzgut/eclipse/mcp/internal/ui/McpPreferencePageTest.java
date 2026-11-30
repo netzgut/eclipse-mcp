@@ -87,6 +87,24 @@ class McpPreferencePageTest {
         assertEquals(List.of(true, false), asked);
     }
 
+    @Test
+    void shouldReadTheErrorLogCheckbox() {
+        // ARRANGE
+        List<Boolean> allowed = new ArrayList<>();
+
+        // ACT
+        List<Throwable> failures = onPage(page -> {
+            page.agentMayReadErrorLogField().setSelection(true);
+            allowed.add(page.entered().agentMayReadErrorLog());
+            page.agentMayReadErrorLogField().setSelection(false);
+            allowed.add(page.entered().agentMayReadErrorLog());
+        });
+
+        // ASSERT
+        assertEquals(List.of(), failures);
+        assertEquals(List.of(true, false), allowed);
+    }
+
     /// Runs the action on a freshly built page and returns what it threw.
     private static List<Throwable> onPage(Consumer<McpPreferencePage> action) {
         Display display = PlatformUI.getWorkbench().getDisplay();

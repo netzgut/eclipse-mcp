@@ -147,6 +147,15 @@ They can hold secrets the console never prints, such as a password in a field.
 The agent can also run code in a launch it may debug: an expression, or an object's `toString()`.
 A side effect of that code is real.
 
+### The agent may read the error log
+
+With this on, the agent may read the Eclipse error log with `read_error_log`.
+It's off by default.
+
+The log holds messages of every plug-in, and some of them name a host, a user or a path.
+The tool masks passwords, tokens and similar values it recognises.
+A secret in another shape stays visible.
+
 ### Ask before a new client uses the server, until Eclipse closes
 
 With this on, a client's first tool call or resource read after an Eclipse start opens a dialog.

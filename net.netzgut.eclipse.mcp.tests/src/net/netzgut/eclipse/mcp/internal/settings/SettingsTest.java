@@ -42,6 +42,15 @@ class SettingsTest {
         }
 
         @Test
+        void shouldKeepTheErrorLogFromTheAgent() {
+            // ACT
+            Settings settings = Settings.defaults("ws");
+
+            // ASSERT
+            assertFalse(settings.agentMayReadErrorLog());
+        }
+
+        @Test
         void shouldApplyToEmptyPreferences() {
             // ACT
             Settings settings = Settings.read(key -> null, "ws");
@@ -65,6 +74,7 @@ class SettingsTest {
                                              List.of("App*", "Tests"),
                                              List.of("http://localhost:6274"),
                                              List.of(new PathMapping("/workspace", "/Users/me/ws")),
+                                             true,
                                              true,
                                              true,
                                              true);
@@ -93,6 +103,18 @@ class SettingsTest {
 
             // ASSERT
             assertEquals(Settings.DEFAULT_PORT, settings.port());
+        }
+
+        @Test
+        void shouldReadTheErrorLogPermission() {
+            // ARRANGE
+            Map<String, String> stored = Map.of(Settings.KEY_AGENT_MAY_READ_ERROR_LOG, "true");
+
+            // ACT
+            Settings settings = Settings.read(stored::get, "ws");
+
+            // ASSERT
+            assertTrue(settings.agentMayReadErrorLog());
         }
 
         @Test

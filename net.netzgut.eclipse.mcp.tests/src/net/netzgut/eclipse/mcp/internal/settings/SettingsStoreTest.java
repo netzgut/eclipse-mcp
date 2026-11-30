@@ -1,6 +1,8 @@
 package net.netzgut.eclipse.mcp.internal.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -24,6 +26,43 @@ class SettingsStoreTest {
     @AfterEach
     void removeNode() throws BackingStoreException {
         this.node.removeNode();
+    }
+
+    @Nested
+    class ErrorLog {
+
+        @Test
+        void shouldBeOffWhenNothingIsStored() {
+            // ACT
+            Settings loaded = SettingsStoreTest.this.store.load();
+
+            // ASSERT
+            assertFalse(loaded.agentMayReadErrorLog());
+        }
+
+        @Test
+        void shouldStoreThePermission() throws BackingStoreException {
+            // ARRANGE
+            Settings settings = settings(false);
+            Settings allowed = new Settings(settings.enabled(),
+                                            settings.label(),
+                                            settings.bindAddress(),
+                                            settings.port(),
+                                            settings.tiers(),
+                                            settings.launchAllowlist(),
+                                            settings.allowedOrigins(),
+                                            settings.pathMappings(),
+                                            settings.agentMayStopUserLaunches(),
+                                            settings.agentMayDebugUserLaunches(),
+                                            settings.askBeforeNewClients(),
+                                            true);
+
+            // ACT
+            SettingsStoreTest.this.store.save(allowed);
+
+            // ASSERT
+            assertTrue(SettingsStoreTest.this.store.load().agentMayReadErrorLog());
+        }
     }
 
     @Nested

@@ -10,6 +10,8 @@ import java.util.function.Supplier;
 
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.IPath;
+import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.core.runtime.preferences.InstanceScope;
@@ -34,6 +36,7 @@ import net.netzgut.eclipse.mcp.internal.settings.SecureTokenSource;
 import net.netzgut.eclipse.mcp.internal.settings.Settings;
 import net.netzgut.eclipse.mcp.internal.settings.SettingsStore;
 import net.netzgut.eclipse.mcp.internal.settings.Tier;
+import net.netzgut.eclipse.mcp.internal.settings.TokenSource;
 import net.netzgut.eclipse.mcp.internal.settings.TierWatch;
 import net.netzgut.eclipse.mcp.internal.tools.TierResources;
 import net.netzgut.eclipse.mcp.internal.tools.TierTool;
@@ -82,6 +85,7 @@ import net.netzgut.eclipse.mcp.internal.tools.read.ListLaunchConfigsTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.ListLaunchesTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.ListProjectsTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.ReadConsoleTool;
+import net.netzgut.eclipse.mcp.internal.tools.read.ReadErrorLogTool;
 import net.netzgut.eclipse.mcp.internal.tools.read.RefreshTool;
 import net.netzgut.eclipse.mcp.internal.ui.DialogPrompt;
 
@@ -241,6 +245,7 @@ public class Activator implements BundleActivator {
                                        new ListLaunchConfigsTool(environment),
                                        new ListLaunchesTool(environment),
                                        new ReadConsoleTool(environment),
+                                       new ReadErrorLogTool(environment, Activator::logFile, this::currentToken),
                                        new BuildTool(environment));
 
         List<TierTool> all = new ArrayList<>(tools);
@@ -301,6 +306,22 @@ public class Activator implements BundleActivator {
                              error -> logError("MCP tool failed", error),
                              new ApprovalAdmission(this.approvals,
                                                    () -> settingsInstance().load().askBeforeNewClients()));
+    }
+
+    /// The location of the Eclipse log file, absent when Eclipse has none.
+    private static @Nullable Path logFile() {
+        IPath location = Platform.getLogFileLocation();
+        return location == null ? null : location.toPath();
+    }
+
+    /// The server's token, absent when secure storage cannot be read.
+    private @Nullable String currentToken() {
+        try {
+            return controllerInstance().token();
+        }
+        catch (TokenSource.TokenException _) {
+            return null;
+        }
     }
 
     private synchronized LaunchRegistry launchRegistryInstance() {
