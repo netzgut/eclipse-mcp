@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.jdt.core.IJavaModelMarker;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -41,12 +42,15 @@ public final class Problems {
                                                                       "info");
 
     /// One problem marker.
+    ///
+    /// @param problemId the compiler's problem id, or the marker type for a problem without one
     public record Problem(Location location, //
                           int line,
                           int severity,
                           String message,
                           String type,
-                          long markerId) {
+                          long markerId,
+                          String problemId) {
 
         /// The path in the best known form.
         public String path() {
@@ -84,7 +88,8 @@ public final class Problems {
                                          severity,
                                          marker.getAttribute(IMarker.MESSAGE, ""),
                                          marker.getType(),
-                                         marker.getId()));
+                                         marker.getId(),
+                                         problemId(marker)));
             }
         }
         problems.sort(Comparator.comparingInt(Problem::severity) //
@@ -148,6 +153,15 @@ public final class Problems {
         json.addProperty("markerId", problem.markerId());
 
         return json;
+    }
+
+    private static String problemId(IMarker marker) throws CoreException {
+        int id = marker.getAttribute(IJavaModelMarker.ID, -1);
+        if (id == -1) {
+            return marker.getType();
+        }
+
+        return Integer.toString(id);
     }
 
     private static String severityName(int severity) {

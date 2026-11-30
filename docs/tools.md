@@ -132,6 +132,17 @@ The default is `warning`.
 
 Each problem has a `markerId` for `get_quick_fixes`.
 
+`baseline: true` stores the problems of the call and returns a `baseline` id.
+`since` takes such an id and lists only the problems added after it.
+`fixed` counts the baseline's problems that are gone.
+
+- `since` takes the path and severity from the baseline.
+  A different `path` or `severity` is refused.
+- A problem is the same when its file, problem id, message and line text match.
+  A problem on a line that an edit moved therefore stays old.
+- `baseline` and `since` together compare first, then store a new baseline.
+- The newest 32 baselines are kept, until Eclipse restarts.
+
 ### `get_editor_context`
 
 Shows what you are looking at in Eclipse.

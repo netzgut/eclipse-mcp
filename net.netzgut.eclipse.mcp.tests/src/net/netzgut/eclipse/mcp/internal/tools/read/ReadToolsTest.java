@@ -371,6 +371,99 @@ class ReadToolsTest {
             assertNull(resources().read("eclipse://problems/a%2Fb"));
         }
 
+        @Test
+        void shouldListOnlyTheProblemsAddedSinceABaseline() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IFile file = fileWithMarkers("problems-e");
+            GetProblemsTool tool = new GetProblemsTool(ReadToolsTest.this.environment);
+            String baseline = structured(tool, "{\"path\":\"/problems-e\",\"baseline\":true}").get("baseline")
+                                                                                               .getAsString();
+            marker(file, IMarker.SEVERITY_ERROR, 2, "New thing");
+
+            // ACT
+            ToolResult result = call(tool, "{\"since\":\"" + baseline + "\"}");
+
+            // ASSERT
+            JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+            assertEquals(1, structured.get("total").getAsInt());
+            assertEquals("New thing",
+                         structured.getAsJsonArray("problems").get(0).getAsJsonObject().get("message").getAsString());
+            assertEquals(0, structured.get("fixed").getAsInt());
+            assertTrue(result.text().startsWith("1 new, 0 fixed since baseline " + baseline), result.text());
+        }
+
+        @Test
+        void shouldKeepAProblemOnAMovedLineOld() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IFile file = fileWithMarkers("problems-f");
+            GetProblemsTool tool = new GetProblemsTool(ReadToolsTest.this.environment);
+            String baseline = structured(tool, "{\"path\":\"/problems-f\",\"baseline\":true}").get("baseline")
+                                                                                               .getAsString();
+            writeOnDisk(file.getProject(), "P.txt", "zero\none\ntwo\nthree\n");
+            file.refreshLocal(IResource.DEPTH_ZERO, new NullProgressMonitor());
+            file.deleteMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO);
+            marker(file, IMarker.SEVERITY_WARNING, 2, "Unused thing");
+            marker(file, IMarker.SEVERITY_ERROR, 4, "Broken thing");
+
+            // ACT
+            JsonObject result = structured(tool, "{\"since\":\"" + baseline + "\"}");
+
+            // ASSERT
+            assertEquals(0, result.get("total").getAsInt());
+            assertEquals(0, result.get("fixed").getAsInt());
+        }
+
+        @Test
+        void shouldCountAFixedProblem() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            IFile file = fileWithMarkers("problems-g");
+            GetProblemsTool tool = new GetProblemsTool(ReadToolsTest.this.environment);
+            String baseline = structured(tool, "{\"path\":\"/problems-g\",\"baseline\":true}").get("baseline")
+                                                                                               .getAsString();
+            for (IMarker marker : file.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO)) {
+                if (marker.getAttribute(IMarker.SEVERITY, 0) == IMarker.SEVERITY_ERROR) {
+                    marker.delete();
+                }
+            }
+
+            // ACT
+            JsonObject result = structured(tool, "{\"since\":\"" + baseline + "\"}");
+
+            // ASSERT
+            assertEquals(0, result.get("total").getAsInt());
+            assertEquals(1, result.get("fixed").getAsInt());
+        }
+
+        @Test
+        void shouldRefuseABaselineOfAnotherPath() throws CoreException, IOException, ToolFailure {
+            // ARRANGE
+            fileWithMarkers("problems-h");
+            project("problems-i");
+            GetProblemsTool tool = new GetProblemsTool(ReadToolsTest.this.environment);
+            String baseline = structured(tool, "{\"path\":\"/problems-h\",\"baseline\":true}").get("baseline")
+                                                                                               .getAsString();
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool,
+                                                          "{\"path\":\"/problems-i\",\"since\":\"" + baseline + "\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("/problems-h"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseAnUnknownBaseline() {
+            // ARRANGE
+            GetProblemsTool tool = new GetProblemsTool(ReadToolsTest.this.environment);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> call(tool, "{\"since\":\"nothing1\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().startsWith("Unknown baseline nothing1."), failure.getMessage());
+        }
+
         private IFile fileWithMarkers(String projectName) throws CoreException, IOException {
             IProject project = project(projectName);
             writeOnDisk(project, "P.txt", "one\ntwo\nthree\n");
