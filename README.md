@@ -127,7 +127,7 @@ The active editor, the selection and the problems of a project are also MCP reso
 
 See also: [Tools documentation](docs/tools.md)
 
-### Read (20 tools)
+### Read (21 tools)
 
 | Tier   | Tool                   | What it does                                                             |
 | ------ | ---------------------- | ------------------------------------------------------------------------ |
@@ -140,6 +140,7 @@ See also: [Tools documentation](docs/tools.md)
 | read   | `get_editor_context`   | active editor, caret, selection, open editors, unsaved files             |
 | read   | `find_types`           | types by name pattern or camel case                                      |
 | read   | `find_references`      | references to a symbol in the workspace                                  |
+| read   | `find_implementations` | subtypes of a type, overrides of a method, lambdas on request            |
 | read   | `get_definition`       | the declaration of a symbol and its source                               |
 | read   | `get_type_hierarchy`   | superclasses, interfaces and subtypes                                    |
 | read   | `get_call_hierarchy`   | callers or callees, to a depth of five                                   |

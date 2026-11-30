@@ -802,6 +802,134 @@ class JdtToolsTest {
     }
 
     @Nested
+    class Implementations {
+
+        private static final String REPOSITORY = """
+            package impl;
+
+            public interface Repository<T> {
+                void save(T item);
+            }
+            """;
+
+        private static final String BASE = """
+            package impl;
+
+            public abstract class BaseRepository<T> implements Repository<T> {
+            }
+            """;
+
+        private static final String USERS = """
+            package impl;
+
+            public class UserRepository extends BaseRepository<String> {
+
+                @Override
+                public void save(String item) {
+                }
+
+                public void save(Integer other) {
+                }
+            }
+            """;
+
+        private static final String USES = """
+            package impl;
+
+            class Uses {
+
+                static final int LIMIT = 1;
+
+                Repository<String> anonymous() {
+                    return new Repository<>() {
+                        @Override
+                        public void save(String item) {
+                        }
+                    };
+                }
+
+                Repository<String> lambda() {
+                    return item -> {
+                    };
+                }
+
+                Repository<String> reference() {
+                    return System.out::println;
+                }
+            }
+            """;
+
+        @Test
+        void shouldListTheSubtypesOfAnInterface() throws CoreException, ToolFailure {
+            try (TestJavaProject _ = project()) {
+                // ACT
+                ToolResult result = call(new FindImplementationsTool(environment()), "{\"symbol\":\"impl.Repository\"}");
+
+                // ASSERT
+                JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+                JsonArray implementations = structured.getAsJsonArray("implementations");
+                assertEquals(List.of("abstract class", "anonymous class", "class"),
+                             values(implementations, "implementation").stream().sorted().toList(),
+                             implementations.toString());
+                assertTrue(result.text().contains("pass lambdas: true"), result.text());
+            }
+        }
+
+        @Test
+        void shouldListTheGenericOverridesOfAMethod() throws CoreException, ToolFailure {
+            try (TestJavaProject _ = project()) {
+                // ACT
+                JsonObject result = structured(new FindImplementationsTool(environment()),
+                                               "{\"symbol\":\"impl.Repository#save\"}");
+
+                // ASSERT
+                JsonArray implementations = result.getAsJsonArray("implementations");
+                assertEquals(2, implementations.size(), implementations.toString());
+                assertTrue(values(implementations, "signature").contains("save(String) : void"),
+                           implementations.toString());
+                assertFalse(values(implementations, "signature").contains("save(Integer) : void"),
+                            implementations.toString());
+            }
+        }
+
+        @Test
+        void shouldAddLambdasAndMethodReferencesOnRequest() throws CoreException, ToolFailure {
+            try (TestJavaProject _ = project()) {
+                // ACT
+                JsonObject result = structured(new FindImplementationsTool(environment()),
+                                               "{\"symbol\":\"impl.Repository\", \"lambdas\": true}");
+
+                // ASSERT
+                List<String> labels = values(result.getAsJsonArray("implementations"), "implementation");
+                assertTrue(labels.contains("lambda"), labels.toString());
+                assertTrue(labels.contains("method reference"), labels.toString());
+            }
+        }
+
+        @Test
+        void shouldRefuseAField() throws CoreException {
+            try (TestJavaProject _ = project()) {
+                // ACT
+                ToolFailure failure = assertThrows(ToolFailure.class,
+                                                   () -> call(new FindImplementationsTool(environment()),
+                                                              "{\"symbol\":\"impl.Uses#LIMIT\"}"));
+
+                // ASSERT
+                assertTrue(failure.getMessage().contains("takes a type or a method"), failure.getMessage());
+            }
+        }
+
+        private TestJavaProject project() throws CoreException {
+            TestJavaProject created = new TestJavaProject("jdt-impl");
+            created.write("impl/Repository.java", REPOSITORY);
+            created.write("impl/BaseRepository.java", BASE);
+            created.write("impl/UserRepository.java", USERS);
+            created.write("impl/Uses.java", USES);
+            return created;
+        }
+    }
+
+    @Nested
     class Javadoc {
 
         @Test

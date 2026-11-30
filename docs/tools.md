@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 45 tools in five tiers.
+The server offers 46 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -186,6 +186,21 @@ Finds Java types by name.
 Finds every reference to a Java symbol in the workspace sources.
 That includes calls, type uses, and reads and writes of a field or variable.
 Each reference has its file, line, containing member and line text.
+
+### `find_implementations`
+
+Lists what implements a Java type or method in the workspace.
+
+- For a type, it lists the subtypes at every level.
+  `implementation` says what each one is: `class`, `abstract class`, `interface`, `anonymous class`, `local class`, and so on.
+- For a method, it lists the methods that override it, each in its type.
+  Type arguments are substituted, so `save(String)` in a `Repository<String>` overrides `save(T)`.
+  An overload with other parameter types is not listed.
+- `lambdas: true` adds the lambdas and method references that implement a functional interface.
+  They are left out by default, because the method references need a search over every method reference in the workspace.
+  Constructor references such as `Foo::new` are not found.
+
+A class that inherits the method from a superclass outside the hierarchy is listed as a subtype, but not as an override.
 
 ### `get_definition`
 

@@ -62,6 +62,7 @@ import net.netzgut.eclipse.mcp.internal.tools.execute.TerminateTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.ApplyQuickFixTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.ChangeSignatureTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.ExtractCodeTool;
+import net.netzgut.eclipse.mcp.internal.tools.jdt.FindImplementationsTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FindReferencesTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FindTypesTool;
 import net.netzgut.eclipse.mcp.internal.tools.jdt.FormatCodeTool;
@@ -239,6 +240,7 @@ public class Activator implements BundleActivator {
                                        editorContext,
                                        new FindTypesTool(environment),
                                        new FindReferencesTool(environment),
+                                       new FindImplementationsTool(environment),
                                        new GetDefinitionTool(environment),
                                        new GetTypeHierarchyTool(environment),
                                        new GetCallHierarchyTool(environment),
