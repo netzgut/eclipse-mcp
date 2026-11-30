@@ -127,28 +127,29 @@ The active editor, the selection and the problems of a project are also MCP reso
 
 See also: [Tools documentation](docs/tools.md)
 
-### Read (18 tools)
+### Read (19 tools)
 
-| Tier   | Tool                  | What it does                                                             |
-| ------ | --------------------- | ------------------------------------------------------------------------ |
-| read   | `get_server_info`     | version, enabled tiers, path mapping, open projects                      |
-| read   | `list_projects`       | projects with path and kind (Java, Gradle, Maven)                        |
-| read   | `get_classpath`       | the build path of a Java project, with containers resolved into jars     |
-| read   | `refresh`             | refreshes paths from disk and waits for the build                        |
-| read   | `get_problems`        | errors and warnings of a file, folder, project or the workspace          |
-| read   | `get_editor_context`  | active editor, caret, selection, open editors, unsaved files             |
-| read   | `find_types`          | types by name pattern or camel case                                      |
-| read   | `find_references`     | references to a symbol in the workspace                                  |
-| read   | `get_definition`      | the declaration of a symbol and its source                               |
-| read   | `get_type_hierarchy`  | superclasses, interfaces and subtypes                                    |
-| read   | `get_call_hierarchy`  | callers or callees, to a depth of five                                   |
-| read   | `get_outline`         | the types and members of a file                                          |
-| read   | `get_javadoc`         | the Javadoc of a symbol                                                  |
-| read   | `get_quick_fixes`     | the quick fixes for a problem                                            |
-| read   | `list_launch_configs` | run configurations, and whether the agent may start them                 |
-| read   | `list_launches`       | launches with id, origin and exit code                                   |
-| read   | `read_console`        | the console output of a launch                                           |
-| read   | `read_error_log`      | entries of the error log, with secrets masked; off by default            |
+| Tier   | Tool                   | What it does                                                             |
+| ------ | ---------------------- | ------------------------------------------------------------------------ |
+| read   | `get_server_info`      | version, enabled tiers, path mapping, open projects                      |
+| read   | `list_projects`        | projects with path and kind (Java, Gradle, Maven)                        |
+| read   | `get_classpath`        | the build path of a Java project, with containers resolved into jars     |
+| read   | `get_project_settings` | Java level, JDK, encoding, null analysis and stricter compiler checks    |
+| read   | `refresh`              | refreshes paths from disk and waits for the build                        |
+| read   | `get_problems`         | errors and warnings of a file, folder, project or the workspace          |
+| read   | `get_editor_context`   | active editor, caret, selection, open editors, unsaved files             |
+| read   | `find_types`           | types by name pattern or camel case                                      |
+| read   | `find_references`      | references to a symbol in the workspace                                  |
+| read   | `get_definition`       | the declaration of a symbol and its source                               |
+| read   | `get_type_hierarchy`   | superclasses, interfaces and subtypes                                    |
+| read   | `get_call_hierarchy`   | callers or callees, to a depth of five                                   |
+| read   | `get_outline`          | the types and members of a file                                          |
+| read   | `get_javadoc`          | the Javadoc of a symbol                                                  |
+| read   | `get_quick_fixes`      | the quick fixes for a problem                                            |
+| read   | `list_launch_configs`  | run configurations, and whether the agent may start them                 |
+| read   | `list_launches`        | launches with id, origin and exit code                                   |
+| read   | `read_console`         | the console output of a launch                                           |
+| read   | `read_error_log`       | entries of the error log, with secrets masked; off by default            |
 
 ### Edit (9 tools)
 

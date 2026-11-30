@@ -37,6 +37,7 @@ import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.debug.core.Launch;
 import org.eclipse.jdt.core.IClasspathContainer;
 import org.eclipse.jdt.core.IClasspathEntry;
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.junit.JUnitCore;
 import org.eclipse.jface.text.TextSelection;
@@ -698,6 +699,99 @@ class ReadToolsTest {
         project.open(new NullProgressMonitor());
         this.projects.add(project);
         return project;
+    }
+
+    @Nested
+    class ProjectSettings {
+
+        @Test
+        void shouldReportTheComplianceSetByTheProject() throws CoreException, ToolFailure {
+            try (TestJavaProject _ = new TestJavaProject("ps-plain")) {
+                // ACT
+                JsonObject result = structured(settingsTool(), "{\"path\": \"/ps-plain\"}");
+
+                // ASSERT
+                JsonObject compliance = result.getAsJsonObject("compiler").getAsJsonObject("compliance");
+                assertEquals(String.valueOf(Runtime.version().feature()), compliance.get("value").getAsString());
+                assertEquals("project", compliance.get("origin").getAsString());
+                JsonObject nullAnalysis = result.getAsJsonObject("nullAnalysis").getAsJsonObject("enabled");
+                assertEquals("workspace", nullAnalysis.get("origin").getAsString());
+                assertTrue(result.getAsJsonObject("jre").has("version"), result.toString());
+            }
+        }
+
+        @Test
+        void shouldReportNullAnalysisWithItsAnnotations() throws CoreException, ToolFailure {
+            try (TestJavaProject project = new TestJavaProject("ps-null")) {
+                // ARRANGE
+                IJavaProject javaProject = project.javaProject();
+                Map<String, String> options = javaProject.getOptions(false);
+                options.put(JavaCore.COMPILER_ANNOTATION_NULL_ANALYSIS, JavaCore.ENABLED);
+                options.put(JavaCore.COMPILER_NULLABLE_ANNOTATION_NAME, "org.jspecify.annotations.Nullable");
+                javaProject.setOptions(options);
+
+                // ACT
+                ToolResult result = call(settingsTool(), "{\"path\": \"/ps-null\"}");
+
+                // ASSERT
+                JsonObject structured = assertInstanceOf(JsonObject.class, result.structuredContent());
+                JsonObject nullable = structured.getAsJsonObject("nullAnalysis").getAsJsonObject("nullable");
+                assertEquals("org.jspecify.annotations.Nullable", nullable.get("value").getAsString());
+                assertEquals("project", nullable.get("origin").getAsString());
+                assertTrue(result.text().contains("@Nullable: org.jspecify.annotations.Nullable (project)"),
+                           result.text());
+            }
+        }
+
+        @Test
+        void shouldCountAFileWithItsOwnEncoding() throws CoreException, ToolFailure {
+            try (TestJavaProject project = new TestJavaProject("ps-encoding")) {
+                // ARRANGE
+                project.write("Latin.java", "class Latin {}\n");
+                project.project().getFile("src/Latin.java").setCharset("ISO-8859-1", new NullProgressMonitor());
+
+                // ACT
+                JsonObject result = structured(settingsTool(), "{\"path\": \"/ps-encoding\"}");
+
+                // ASSERT
+                assertEquals(1, result.getAsJsonObject("encoding").get("filesWithOwnEncoding").getAsInt());
+            }
+        }
+
+        @Test
+        void shouldListAProblemRaisedToError() throws CoreException, ToolFailure {
+            try (TestJavaProject project = new TestJavaProject("ps-raised")) {
+                // ARRANGE
+                IJavaProject javaProject = project.javaProject();
+                Map<String, String> options = javaProject.getOptions(false);
+                options.put(JavaCore.COMPILER_PB_UNUSED_IMPORT, JavaCore.ERROR);
+                javaProject.setOptions(options);
+
+                // ACT
+                JsonObject result = structured(settingsTool(), "{\"path\": \"/ps-raised\"}");
+
+                // ASSERT
+                assertEquals(JsonParser.parseString("[{\"value\": \"unusedImport\", \"origin\": \"project\"}]"),
+                             result.get("raisedToError"));
+            }
+        }
+
+        @Test
+        void shouldRefuseAProjectWithoutJava() throws CoreException {
+            // ARRANGE
+            project("ps-no-java");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(settingsTool(), "{\"path\": \"/ps-no-java\"}"));
+
+            // ASSERT
+            assertEquals("ps-no-java is not a Java project.", failure.getMessage());
+        }
+
+        private GetProjectSettingsTool settingsTool() {
+            return new GetProjectSettingsTool(ReadToolsTest.this.environment);
+        }
     }
 
     @Nested

@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 43 tools in five tiers.
+The server offers 44 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -109,6 +109,22 @@ Shows the build path of a Java project as Eclipse compiles it.
 
 The result also names the default output folder and the compiler's Java level.
 A Gradle or Maven project shows the state of its last `sync_gradle` or `sync_maven`.
+
+### `get_project_settings`
+
+Shows the settings of a Java project that decide how code must be written.
+`path` names the project or any file in it.
+
+- **Compiler:** compliance, source and target level, `--release`, and preview features.
+- **JRE:** the container entry, and the JDK it resolves to with its Java version and install folder.
+- **Encoding:** the project's default, and the number of files and folders with their own.
+- **Null analysis:** on or off, and the annotation types it uses, secondary ones included.
+- **Annotation processing:** on or off, and the folders for generated sources and generated test sources.
+- **Raised to error:** the compiler problems set to `error` whose JDT default is milder, such as `unusedImport`.
+
+Each value has an `origin`.
+`project` means the project's own settings set it.
+`workspace` means the workspace preferences or the default.
 
 ### `refresh`
 
