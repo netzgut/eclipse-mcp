@@ -685,23 +685,33 @@ Sets an agent breakpoint and returns its id.
 | Line         | `path` and `line`                                                      |
 | Method entry | `symbol`, such as `com.x.Foo#bar(String)`                              |
 | Exception    | `exception`, such as `java.lang.IllegalStateException`, with `caught` and `uncaught` |
+| Watchpoint   | `field`, such as `com.x.Foo#count`, with `modification` and `access`   |
+| Class load   | `classLoad`, a qualified type name, such as `com.x.Foo`                |
 
 - A line without code moves to the next line with code in the same method.
   The result names the line it moved to.
 - `condition` is a Java expression.
   The breakpoint stops only where it is true.
-  An exception breakpoint takes no condition.
+  An exception breakpoint and a class load breakpoint take no condition.
 - `hitCount` stops at the nth hit only.
 - `suspendPolicy` is `thread`, the default, or `vm`.
   `vm` stops every thread, for a race or a consistent snapshot.
 - `launches` names the only running debug launches it applies to, whatever their `breakpoints` list says.
   A launch in run mode is refused.
 - Without `launches`, it applies to every launch started without a list, running or later.
-- `log` makes a line or method breakpoint a logpoint.
+- A watchpoint stops where the field is written (`modification`, default true) or read (`access`, default false).
+  At least one of them is true.
+  A field of a superclass or an interface counts, such as `com.x.Foo#count` for a field `Foo` inherits.
+  An unknown field is refused, and the refusal lists the type's fields.
+  A compile-time constant is refused: the compiler copies its value into the code, so the JVM never reads or writes the field.
+- A class load breakpoint stops when the class is prepared, in the thread that loads it.
+  It takes the exact qualified name of a type an open Java project knows, no pattern.
+  It does not stop for a class that a running launch has loaded already; the result names those launches in `notes`.
+- `log` makes a line, method or field breakpoint a logpoint.
   It is a Java expression, such as `"total=" + total`.
   At each hit it is evaluated in the top frame, and the thread runs on.
   `condition` and `hitCount` apply as for a breakpoint that stops.
-  An exception breakpoint cannot log, and a logpoint takes no `suspendPolicy`.
+  An exception or class load breakpoint cannot log, and a logpoint takes no `suspendPolicy`.
 - The result says when _Skip All Breakpoints_ is on in Eclipse.
 
 ### `remove_breakpoint`
@@ -715,6 +725,8 @@ An agent breakpoint you deleted in Eclipse is reported as such.
 Lists every Java breakpoint, the agent's with their id and yours.
 Each has its kind, location, condition, hit count, whether it is enabled and who set it.
 A logpoint has its `log` expression.
+A watchpoint has its `field`, and whether it stops on `modification`, `access` or both.
+A class load breakpoint has the kind `classLoad` and its `type`.
 Eclipse's suspend on uncaught exceptions and on compilation errors is not listed.
 
 ### `read_logpoints`

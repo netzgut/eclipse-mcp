@@ -36,6 +36,7 @@ import org.eclipse.debug.core.ILaunchManager;
 import org.eclipse.debug.core.model.IBreakpoint;
 import org.eclipse.debug.core.model.IDebugTarget;
 import org.eclipse.debug.core.model.IProcess;
+import org.eclipse.jdt.debug.core.IJavaBreakpoint;
 import org.eclipse.jdt.debug.core.IJavaDebugTarget;
 import org.eclipse.jdt.debug.core.IJavaExceptionBreakpoint;
 import org.eclipse.jdt.debug.core.IJavaHotCodeReplaceListener;
@@ -102,6 +103,7 @@ class DebugToolsTest {
     private static final String SLOW_LISTS_PATH = "/debug-app/src/app/SlowLists.java";
     private static final String THROWER_PATH = "/debug-app/src/app/Thrower.java";
     private static final String DEADLOCK_PATH = "/debug-app/src/app/Deadlock.java";
+    private static final String FIELDS_PATH = "/debug-app/src/app/Fields.java";
 
     private static final String COUNTER = """
         package app;
@@ -442,6 +444,43 @@ class DebugToolsTest {
     /// Line of the `println` in `pause` of [#DEADLOCK].
     private static final int DEADLOCK_PAUSE_LINE = 25;
 
+    /// Writes a static field, reads it, and then loads a nested class.
+    private static final String FIELDS = """
+        package app;
+
+        public class Fields {
+
+            static int count;
+
+            static class Late {
+                static int value = 7;
+            }
+
+            public static void main(String[] args) {
+                count = 1;
+                int seen = count;
+                System.out.println(seen + Late.value);
+            }
+
+            static byte small;
+            static long total;
+            static final int LIMIT = 10;
+
+            interface Limits {
+                java.util.List<String> NAMES = java.util.List.of("a");
+            }
+
+            static class Sized implements Limits {
+            }
+        }
+        """;
+
+    /// Line of `count = 1;` in [#FIELDS].
+    private static final int FIELDS_WRITE_LINE = 12;
+
+    /// Line of `int seen = count;` in [#FIELDS].
+    private static final int FIELDS_READ_LINE = 13;
+
     private static final String JAVA_APPLICATION = "org.eclipse.jdt.launching.localJavaApplication";
 
     private final ILaunchManager                manager        = DebugPlugin.getDefault().getLaunchManager();
@@ -469,6 +508,7 @@ class DebugToolsTest {
         app.write("app/Busy.java", BUSY);
         app.write("app/Thrower.java", THROWER);
         app.write("app/Deadlock.java", DEADLOCK);
+        app.write("app/Fields.java", FIELDS);
         app.project().build(IncrementalProjectBuilder.FULL_BUILD, new NullProgressMonitor());
         this.project = app;
 
@@ -489,6 +529,7 @@ class DebugToolsTest {
         this.configurations.add(configuration("Debug Busy", "app.Busy"));
         this.configurations.add(configuration("Debug Thrower", "app.Thrower"));
         this.configurations.add(configuration("Debug Deadlock", "app.Deadlock"));
+        this.configurations.add(configuration("Debug Fields", "app.Fields"));
 
         LaunchRegistry registry = LaunchRegistry.start(this.manager);
         Debugger created = new Debugger(registry,
@@ -640,6 +681,211 @@ class DebugToolsTest {
 
             // ASSERT
             assertEquals(Set.of(), debugger().breakpoints().all().keySet());
+        }
+
+        @Test
+        void shouldStopAWatchpointWhereTheFieldIsWrittenOnly() throws ToolFailure {
+            // ARRANGE
+            String id = setField("app.Fields#count", "");
+            LaunchRegistry.Entry entry = launch("Debug Fields", "");
+
+            // ACT
+            JsonObject stop = firstStop(entry);
+            JsonObject after = structured(new ResumeTool(environment()),
+                                          "{\"stop\":\"%s\",\"action\":\"resume\"}".formatted(stop.get("id").getAsString()));
+
+            // ASSERT
+            assertEquals(id, stop.get("breakpoint").getAsString());
+            assertEquals(FIELDS_WRITE_LINE, stop.getAsJsonArray("frames").get(0).getAsJsonObject().get("line").getAsInt());
+            assertEquals("ended", after.get("state").getAsString(), after.toString());
+        }
+
+        @Test
+        void shouldStopAnAccessWatchpointWhereTheFieldIsRead() throws ToolFailure {
+            // ARRANGE
+            setField("app.Fields#count", ",\"access\":true,\"modification\":false");
+            LaunchRegistry.Entry entry = launch("Debug Fields", "");
+
+            // ACT
+            JsonObject stop = firstStop(entry);
+
+            // ASSERT
+            assertEquals(FIELDS_READ_LINE, stop.getAsJsonArray("frames").get(0).getAsJsonObject().get("line").getAsInt());
+        }
+
+        @Test
+        void shouldLogAtAWatchpointWithoutStopping() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setField("app.Fields#count", ",\"log\":\"\\\"count=\\\" + count\"");
+
+            // ACT
+            LaunchRegistry.Entry entry = launch("Debug Fields", "");
+
+            // ASSERT
+            assertTrue(waitFor(() -> entry.launch().isTerminated()), "The launch stopped at the watchpoint");
+            JsonObject result = structured(new ReadLogpointsTool(environment()),
+                                           "{\"launch\":\"%s\",\"offset\":0}".formatted(entry.id()));
+            JsonObject hit = result.getAsJsonArray("entries").get(0).getAsJsonObject();
+            assertEquals("count=0", hit.get("text").getAsString(), result.toString());
+        }
+
+        @Test
+        void shouldStopWhenAClassLoads() throws ToolFailure {
+            // ARRANGE
+            JsonObject set = structured(new SetBreakpointTool(environment()), "{\"classLoad\":\"app.Fields.Late\"}");
+            LaunchRegistry.Entry entry = launch("Debug Fields", "");
+
+            // ACT
+            JsonObject stop = firstStop(entry);
+
+            // ASSERT
+            assertEquals("app.Fields$Late", set.get("type").getAsString());
+            assertEquals("breakpoint", stop.get("reason").getAsString());
+            assertEquals(set.get("id").getAsString(), stop.get("breakpoint").getAsString());
+        }
+
+        @Test
+        void shouldRefuseAConditionOnAClassLoadBreakpoint() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetBreakpointTool(environment()),
+                                                          "{\"classLoad\":\"app.Fields.Late\",\"condition\":\"true\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("takes no condition"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseAnUnknownFieldNamingTheTypesFields() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetBreakpointTool(environment()),
+                                                          "{\"field\":\"app.Fields#counter\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("no field counter"), failure.getMessage());
+            assertTrue(failure.getMessage().contains("count"), failure.getMessage());
+        }
+
+        @Test
+        void shouldStopAWatchpointAtTheNthWriteOnly() throws ToolFailure {
+            // ARRANGE
+            setField("app.Looper#ticks", ",\"hitCount\":3");
+            LaunchRegistry.Entry entry = launch("Debug Looper", "");
+
+            // ACT
+            JsonObject stop = firstStop(entry);
+
+            // ASSERT: the watchpoint stops before the write, after two earlier writes
+            JsonObject ticks = structured(new EvaluateTool(environment()),
+                                          "{\"stop\":\"%s\",\"expression\":\"ticks\"}".formatted(stop.get("id").getAsString()));
+            assertEquals("2", ticks.getAsJsonObject("value").get("value").getAsString(), ticks.toString());
+        }
+
+        @Test
+        void shouldSetAWatchpointThatSuspendsTheWholeJvm() throws ToolFailure, CoreException {
+            // ACT
+            String id = setField("app.Looper#ticks", ",\"suspendPolicy\":\"vm\"");
+
+            // ASSERT
+            IJavaBreakpoint breakpoint = debugger().breakpoints().all().get(id);
+            assertNotNull(breakpoint);
+            assertEquals(IJavaBreakpoint.SUSPEND_VM, breakpoint.getSuspendPolicy());
+        }
+
+        @Test
+        void shouldKeepAWatchpointForANamedLaunchOutOfOtherRuns() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry named = launch("Debug Looper", ",\"breakpoints\":[]");
+            LaunchRegistry.Entry other = launch("Debug Looper", "");
+            assertTrue(waitFor(() -> other.console().read(null, 10).text().contains("looping")), "Looper did not run");
+
+            // ACT
+            setField("app.Looper#ticks", ",\"launches\":[\"%s\"]".formatted(named.id()));
+
+            // ASSERT
+            assertTrue(waitFor(() -> debugger().stops().of(named.launch()).isEmpty() == false), "The named launch did not stop");
+            Thread.sleep(1000);
+            assertEquals(List.of(), debugger().stops().of(other.launch()), "The other launch stopped");
+        }
+
+        @Test
+        void shouldRefuseAWatchpointOnACompileTimeConstant() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetBreakpointTool(environment()),
+                                                          "{\"field\":\"app.Fields#LIMIT\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("compile-time constant"), failure.getMessage());
+        }
+
+        @Test
+        void shouldFindAFieldInAnInterfaceOfTheType() throws ToolFailure {
+            // ACT
+            JsonObject set = structured(new SetBreakpointTool(environment()),
+                                        "{\"field\":\"app.Fields.Sized#NAMES\",\"access\":true}");
+
+            // ASSERT
+            assertEquals("app.Fields$Limits", set.get("type").getAsString());
+        }
+
+        @Test
+        void shouldNoteAClassLoadBreakpointOnAClassThatIsLoadedAlready() throws ToolFailure {
+            // ARRANGE
+            setLine(FIELDS_PATH, FIELDS_READ_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Fields", "");
+            firstStop(entry);
+
+            // ACT
+            JsonObject set = structured(new SetBreakpointTool(environment()), "{\"classLoad\":\"app.Fields\"}");
+
+            // ASSERT
+            String note = set.getAsJsonArray("notes").get(0).getAsString();
+            assertTrue(note.contains("loaded already in " + entry.id()), note);
+        }
+
+        @Test
+        void shouldListAWatchpointAndAClassLoadBreakpoint() throws ToolFailure {
+            // ARRANGE
+            String watchpoint = setField("app.Fields#count", ",\"access\":true");
+            String classLoad = structured(new SetBreakpointTool(environment()), "{\"classLoad\":\"app.Fields.Late\"}")
+                .get("id").getAsString();
+
+            // ACT
+            JsonObject result = structured(new ListBreakpointsTool(environment()), "{}");
+
+            // ASSERT
+            Map<String, JsonObject> byId = new HashMap<>();
+            for (JsonElement element : result.getAsJsonArray("breakpoints")) {
+                JsonObject row = element.getAsJsonObject();
+                if (row.has("id")) {
+                    byId.put(row.get("id").getAsString(), row);
+                }
+            }
+            JsonObject watched = byId.get(watchpoint);
+            assertNotNull(watched, result.toString());
+            assertEquals("watchpoint", watched.get("kind").getAsString());
+            assertEquals("count", watched.get("field").getAsString());
+            assertEquals(FIELDS_PATH, watched.get("path").getAsString());
+            assertTrue(watched.get("modification").getAsBoolean());
+            assertTrue(watched.get("access").getAsBoolean());
+            JsonObject loaded = byId.get(classLoad);
+            assertNotNull(loaded, result.toString());
+            assertEquals("classLoad", loaded.get("kind").getAsString());
+            assertEquals("app.Fields$Late", loaded.get("type").getAsString());
+        }
+
+        private String setField(String field, String more) throws ToolFailure {
+            return structured(new SetBreakpointTool(environment()), "{\"field\":\"%s\"%s}".formatted(field, more))
+                .get("id").getAsString();
+        }
+
+        private JsonObject firstStop(LaunchRegistry.Entry entry) throws ToolFailure {
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+            assertEquals(1, result.getAsJsonArray("stops").size(), result.toString());
+            return result.getAsJsonArray("stops").get(0).getAsJsonObject();
         }
     }
 

@@ -9,6 +9,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.model.IBreakpoint;
 import org.eclipse.jdt.debug.core.IJavaBreakpoint;
+import org.eclipse.jdt.debug.core.IJavaClassPrepareBreakpoint;
 import org.eclipse.jdt.debug.core.IJavaExceptionBreakpoint;
 import org.eclipse.jdt.debug.core.IJavaLineBreakpoint;
 import org.eclipse.jdt.debug.core.IJavaMethodBreakpoint;
@@ -40,7 +41,7 @@ public final class ListBreakpointsTool extends BaseTool {
     private static final String DESCRIPTION =
         "Lists every Java breakpoint in Eclipse: the agent's with their id, such as B1, and the user's. Each has its "
                                               + "kind, location, condition, hit count, whether it is enabled and who set it. A logpoint has its log "
-                                              + "expression. The user's breakpoints stop "
+                                              + "expression, a watchpoint its field and whether it stops on write, read or both. The user's breakpoints stop "
                                               + "an agent launch only when it was started with userBreakpoints. Eclipse's suspend on uncaught exceptions "
                                               + "and on compilation errors is no breakpoint here; its stops name the breakpoint eclipse.";
 
@@ -57,9 +58,12 @@ public final class ListBreakpointsTool extends BaseTool {
                                 {"type": "object", "properties": {
                                    "id": {"type": "string", "description": "Only for an agent breakpoint"},
                                    "owner": {"type": "string", "enum": ["agent", "user"]},
-                                   "kind": {"type": "string", "enum": ["line", "method", "exception", "watchpoint", "other"]},
+                                   "kind": {"type": "string", "enum": ["line", "method", "exception", "watchpoint", "classLoad", "other"]},
                                    "path": {"type": "string"}, "line": {"type": "integer"}, "type": {"type": "string"},
                                    "exception": {"type": "string"}, "condition": {"type": "string"}, "hitCount": {"type": "integer"},
+                                   "field": {"type": "string", "description": "The field of a watchpoint"},
+                                   "modification": {"type": "boolean", "description": "A watchpoint stops where the field is written"},
+                                   "access": {"type": "boolean", "description": "A watchpoint stops where the field is read"},
                                    "log": {"type": "string", "description": "The expression of an agent logpoint, which logs instead of stopping"},
                                    "enabled": {"type": "boolean"}},
                                  "required": ["owner", "kind", "enabled"]}
@@ -75,7 +79,14 @@ public final class ListBreakpointsTool extends BaseTool {
                        @Nullable String condition,
                        @Nullable Integer hitCount,
                        @Nullable String log,
+                       @Nullable Watch watch,
                        boolean enabled) {
+    }
+
+    /// What a watchpoint watches.
+    private record Watch(String field, //
+                         boolean modification,
+                         boolean access) {
     }
 
     private final Environment environment;
@@ -117,6 +128,7 @@ public final class ListBreakpointsTool extends BaseTool {
         String kind = switch (breakpoint) {
             case IJavaExceptionBreakpoint _ -> "exception";
             case IJavaWatchpoint _ -> "watchpoint";
+            case IJavaClassPrepareBreakpoint _ -> "classLoad";
             case IJavaMethodBreakpoint _ -> "method";
             case IJavaLineBreakpoint _ -> "line";
             default -> "other";
@@ -131,7 +143,8 @@ public final class ListBreakpointsTool extends BaseTool {
         Integer line = null;
         String condition = null;
         if (breakpoint instanceof IJavaLineBreakpoint lineBreakpoint) {
-            line = lineBreakpoint.getLineNumber();
+            int number = lineBreakpoint.getLineNumber();
+            line = number > 0 ? number : null;
             if (lineBreakpoint.isConditionEnabled()) {
                 condition = lineBreakpoint.getCondition();
             }
@@ -140,6 +153,11 @@ public final class ListBreakpointsTool extends BaseTool {
         String exception = null;
         if (breakpoint instanceof IJavaExceptionBreakpoint exceptionBreakpoint) {
             exception = exceptionBreakpoint.getExceptionTypeName();
+        }
+
+        Watch watch = null;
+        if (breakpoint instanceof IJavaWatchpoint watchpoint) {
+            watch = new Watch(watchpoint.getFieldName(), watchpoint.isModification(), watchpoint.isAccess());
         }
 
         int hitCount = breakpoint.getHitCount();
@@ -152,6 +170,7 @@ public final class ListBreakpointsTool extends BaseTool {
                        condition,
                        hitCount > 0 ? hitCount : null,
                        AgentBreakpoints.logOf(breakpoint),
+                       watch,
                        breakpoint.isEnabled());
     }
 
@@ -167,6 +186,15 @@ public final class ListBreakpointsTool extends BaseTool {
         }
         if (row.exception() != null) {
             text.append(' ').append(row.exception());
+        }
+        Watch watch = row.watch();
+        if (watch != null) {
+            String on = watch.modification() && watch.access() ? "written or read"
+                : watch.modification() ? "written" : "read";
+            text.append(" %s.%s where %s".formatted(row.type(), watch.field(), on));
+        }
+        else if ("classLoad".equals(row.kind())) {
+            text.append(' ').append(row.type());
         }
         if (row.condition() != null) {
             text.append(" if ").append(row.condition());
@@ -203,6 +231,12 @@ public final class ListBreakpointsTool extends BaseTool {
             json.addProperty("hitCount", row.hitCount());
         }
         addIfPresent(json, "log", row.log());
+        Watch watch = row.watch();
+        if (watch != null) {
+            json.addProperty("field", watch.field());
+            json.addProperty("modification", watch.modification());
+            json.addProperty("access", watch.access());
+        }
         json.addProperty("enabled", row.enabled());
 
         return json;

@@ -194,7 +194,7 @@ A refactoring that Eclipse warns about is refused unless the call sets `acceptWa
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
-| debug  | `set_breakpoint`      | a line, method entry or exception breakpoint, or a logpoint              |
+| debug  | `set_breakpoint`      | a line, method, exception, field or class load breakpoint, or a logpoint |
 | debug  | `remove_breakpoint`   | removes the agent's breakpoints                                          |
 | debug  | `list_breakpoints`    | every breakpoint, the agent's and yours                                  |
 | debug  | `read_logpoints`      | the values logpoints logged, without stopping the launch                 |
