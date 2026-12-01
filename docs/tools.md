@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 49 tools in five tiers.
+The server offers 50 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -806,6 +806,25 @@ Resumes the thread of a stop, by `stop` and `action`.
 
 Suspends every thread of a launch and returns its stops, as `get_stack` does.
 It finds where a launch hangs or loops.
+
+### `get_threads`
+
+Lists the threads of a launch: name, state, daemon flag, and the stop of a stopped thread.
+JVM system threads are left out.
+
+- The state is JDI's: `running`, `sleeping`, `waiting`, `monitor` (blocked on entering a monitor), `zombie`, `not started` or `unknown`.
+  A thread stopped at a breakpoint shows the state it had before.
+- Without `dump`, nothing is suspended.
+- `dump: true` suspends the JVM for the read and resumes it.
+  Each thread gets its top 20 frames, the monitors it holds, the monitor it waits for, and that monitor's owner.
+- A thread that was stopped stays stopped and keeps its stop.
+  The dump creates no stops.
+- `deadlocks` lists each cycle of threads that wait for each other's monitors.
+  Only `synchronized` monitors count: JDI does not show who holds a `java.util.concurrent` lock.
+  The result says so.
+- A JVM without monitor information gives the stacks only, and the result says so.
+- In a launch with several JVMs, each thread and each deadlock carries `jvm`, 0 for the first.
+  Deadlocks are found within each JVM.
 
 ### `evaluate`
 

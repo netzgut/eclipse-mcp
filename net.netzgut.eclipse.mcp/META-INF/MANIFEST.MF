@@ -32,5 +32,6 @@ Require-Bundle: org.eclipse.core.runtime,
  org.eclipse.jface.text,
  org.eclipse.jface.notifications,
  com.google.gson
-Import-Package: com.sun.net.httpserver,
+Import-Package: com.sun.jdi,
+ com.sun.net.httpserver,
  org.jspecify.annotations;resolution:=optional

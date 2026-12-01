@@ -101,6 +101,7 @@ class DebugToolsTest {
     private static final String BUSY_PATH = "/debug-app/src/app/Busy.java";
     private static final String SLOW_LISTS_PATH = "/debug-app/src/app/SlowLists.java";
     private static final String THROWER_PATH = "/debug-app/src/app/Thrower.java";
+    private static final String DEADLOCK_PATH = "/debug-app/src/app/Deadlock.java";
 
     private static final String COUNTER = """
         package app;
@@ -391,6 +392,56 @@ class DebugToolsTest {
 
     private static final String ADDER_TEST_PATH = "/debug-tests/src/tests/AdderTest.java";
 
+    /// Two threads that deadlock on two monitors, a daemon thread that reaches [#DEADLOCK_PAUSE_LINE] once, and a
+    /// main thread that ticks on.
+    private static final String DEADLOCK = """
+        package app;
+
+        import java.util.concurrent.CountDownLatch;
+
+        public class Deadlock {
+
+            static final Object LEFT = new Object();
+            static final Object RIGHT = new Object();
+            static final CountDownLatch BOTH = new CountDownLatch(2);
+
+            public static void main(String[] args) throws InterruptedException {
+                new Thread(() -> lock(LEFT, RIGHT), "left").start();
+                new Thread(() -> lock(RIGHT, LEFT), "right").start();
+                BOTH.await();
+                Thread pauser = new Thread(Deadlock::pause, "pauser");
+                pauser.setDaemon(true);
+                pauser.start();
+                for (int i = 0; ; i++) {
+                    System.out.println("tick " + i);
+                    Thread.sleep(50);
+                }
+            }
+
+            static void pause() {
+                System.out.println("pausing");
+            }
+
+            static void lock(Object first, Object second) {
+                synchronized (first) {
+                    BOTH.countDown();
+                    try {
+                        BOTH.await();
+                    }
+                    catch (InterruptedException e) {
+                        return;
+                    }
+                    synchronized (second) {
+                        System.out.println("unreachable");
+                    }
+                }
+            }
+        }
+        """;
+
+    /// Line of the `println` in `pause` of [#DEADLOCK].
+    private static final int DEADLOCK_PAUSE_LINE = 25;
+
     private static final String JAVA_APPLICATION = "org.eclipse.jdt.launching.localJavaApplication";
 
     private final ILaunchManager                manager        = DebugPlugin.getDefault().getLaunchManager();
@@ -417,6 +468,7 @@ class DebugToolsTest {
         app.write("app/SlowLists.java", SLOW_LISTS);
         app.write("app/Busy.java", BUSY);
         app.write("app/Thrower.java", THROWER);
+        app.write("app/Deadlock.java", DEADLOCK);
         app.project().build(IncrementalProjectBuilder.FULL_BUILD, new NullProgressMonitor());
         this.project = app;
 
@@ -436,6 +488,7 @@ class DebugToolsTest {
         this.configurations.add(configuration("Debug SlowLists", "app.SlowLists"));
         this.configurations.add(configuration("Debug Busy", "app.Busy"));
         this.configurations.add(configuration("Debug Thrower", "app.Thrower"));
+        this.configurations.add(configuration("Debug Deadlock", "app.Deadlock"));
 
         LaunchRegistry registry = LaunchRegistry.start(this.manager);
         Debugger created = new Debugger(registry,
@@ -1088,6 +1141,157 @@ class DebugToolsTest {
 
             // ASSERT
             assertTrue(failure.getMessage().contains("may debug launches I started"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class Threads {
+
+        @Test
+        void shouldListTheThreadsWithTheirStatesWithoutStoppingThem() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Deadlock", "");
+
+            // ACT
+            AtomicReference<JsonObject> result = new AtomicReference<>();
+            boolean blocked = waitFor(() -> {
+                result.set(threads(entry, false));
+                return "monitor".equals(state(result.get(), "left")) && "monitor".equals(state(result.get(), "right"));
+            });
+
+            // ASSERT
+            assertTrue(blocked, String.valueOf(result.get()));
+            JsonObject left = thread(result.get(), "left");
+            assertFalse(left.get("daemon").getAsBoolean());
+            assertNull(left.get("frames"), left.toString());
+            assertNotNull(thread(result.get(), "main"));
+            assertEquals(List.of(), debugger().stops().of(entry.launch()));
+        }
+
+        @Test
+        void shouldFindTheDeadlockInADump() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = deadlocked();
+
+            // ACT
+            JsonObject result = threads(entry, true);
+
+            // ASSERT
+            assertTrue(result.get("monitors").getAsBoolean(), result.toString());
+            assertEquals(1, result.getAsJsonArray("deadlocks").size(), result.toString());
+            JsonObject deadlock = result.getAsJsonArray("deadlocks").get(0).getAsJsonObject();
+            Set<String> threads = new HashSet<>();
+            deadlock.getAsJsonArray("threads").forEach(name -> threads.add(name.getAsString()));
+            assertEquals(Set.of("left", "right"), threads);
+            assertEquals(2, deadlock.getAsJsonArray("monitors").size());
+
+            JsonObject left = thread(result, "left");
+            assertEquals("right", left.get("owner").getAsString());
+            assertTrue(left.get("waitsFor").getAsString().startsWith("java.lang.Object (id="), left.toString());
+            assertEquals(1, left.getAsJsonArray("holds").size());
+            JsonObject top = left.getAsJsonArray("frames").get(0).getAsJsonObject();
+            assertEquals("app.Deadlock.lock(Object, Object)", top.get("method").getAsString());
+            assertEquals(DEADLOCK_PATH, top.get("path").getAsString());
+            assertTrue(result.toString().contains("java.util.concurrent"), result.toString());
+            assertEquals(List.of(), debugger().stops().of(entry.launch()));
+        }
+
+        @Test
+        void shouldKeepAStopAndLetTheOtherThreadsRunAfterADump() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            setLine(DEADLOCK_PATH, DEADLOCK_PAUSE_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug Deadlock", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "pauser did not stop");
+            String stop = debugger().stops().of(entry.launch()).getFirst().id();
+
+            // ACT
+            JsonObject result = threads(entry, true);
+
+            // ASSERT
+            JsonObject pauser = thread(result, "pauser");
+            assertEquals(stop, pauser.get("stop").getAsString());
+            assertTrue(pauser.get("daemon").getAsBoolean());
+            assertNull(thread(result, "main").get("stop"));
+            assertEquals(List.of(stop), debugger().stops().of(entry.launch()).stream().map(Stops.Stop::id).toList());
+            long printed = entry.console().read(null, 1).nextOffset();
+            assertTrue(waitFor(() -> entry.console().read(null, 1).nextOffset() > printed), "main does not tick again");
+        }
+
+        @Test
+        void shouldDumpAThreadThatRunsAnEvaluation() throws ToolFailure, InterruptedException {
+            // ARRANGE: the evaluation of size() sleeps for a minute and runs on after its timeout
+            setLine(SLOW_LISTS_PATH, SLOW_LISTS_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug SlowLists", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "main did not stop");
+            String stop = debugger().stops().of(entry.launch()).getFirst().id();
+            ToolResult evaluated = call(new EvaluateTool(environment()),
+                                        "{\"stop\":\"%s\",\"expression\":\"slow.size()\",\"timeoutSeconds\":1}"
+                                            .formatted(stop));
+            assertTrue(evaluated.isError(), evaluated.text());
+
+            // ACT
+            JsonObject result = threads(entry, true);
+
+            // ASSERT
+            JsonObject main = thread(result, "main");
+            assertNotNull(main.get("frames"), main.toString());
+        }
+
+        @Test
+        void shouldRefuseAUserLaunch() throws CoreException {
+            // ARRANGE
+            ILaunch launch = userLaunch("Debug Deadlock");
+            LaunchRegistry.Entry entry = registry().entry(launch);
+            assertNotNull(entry);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new GetThreadsTool(environment()),
+                                                          "{\"launch\":\"%s\",\"dump\":true}".formatted(entry.id())));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("may debug launches I started"), failure.getMessage());
+        }
+
+        /// A launch of [#DEADLOCK] whose two threads are blocked on each other.
+        private LaunchRegistry.Entry deadlocked() throws ToolFailure, InterruptedException {
+            LaunchRegistry.Entry entry = launch("Debug Deadlock", "");
+            AtomicReference<JsonObject> result = new AtomicReference<>();
+            assertTrue(waitFor(() -> {
+                result.set(threads(entry, false));
+                return "monitor".equals(state(result.get(), "left")) && "monitor".equals(state(result.get(), "right"));
+            }), String.valueOf(result.get()));
+            return entry;
+        }
+
+        private JsonObject threads(LaunchRegistry.Entry entry, boolean dump) {
+            try {
+                return structured(new GetThreadsTool(environment()),
+                                  "{\"launch\":\"%s\",\"dump\":%b}".formatted(entry.id(), dump));
+            }
+            catch (ToolFailure e) {
+                throw new IllegalStateException(e.getMessage(), e);
+            }
+        }
+
+        private static @Nullable String state(JsonObject result, String name) {
+            for (JsonElement element : result.getAsJsonArray("threads")) {
+                if (element.getAsJsonObject().get("name").getAsString().equals(name)) {
+                    return element.getAsJsonObject().get("state").getAsString();
+                }
+            }
+
+            return null;
+        }
+
+        private static JsonObject thread(JsonObject result, String name) {
+            for (JsonElement element : result.getAsJsonArray("threads")) {
+                if (element.getAsJsonObject().get("name").getAsString().equals(name)) {
+                    return element.getAsJsonObject();
+                }
+            }
+
+            throw new AssertionError("No thread " + name + " in " + result);
         }
     }
 

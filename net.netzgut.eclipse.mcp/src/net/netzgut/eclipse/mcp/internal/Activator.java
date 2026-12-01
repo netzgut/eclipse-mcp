@@ -44,6 +44,7 @@ import net.netzgut.eclipse.mcp.internal.tools.ToolRegistry;
 import net.netzgut.eclipse.mcp.internal.tools.WithUnsavedFiles;
 import net.netzgut.eclipse.mcp.internal.tools.debug.EvaluateTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.GetStackTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.GetThreadsTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.GetVariablesTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.ListBreakpointsTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.ReadLogpointsTool;
@@ -289,6 +290,7 @@ public class Activator implements BundleActivator {
         all.add(new ReadLogpointsTool(environment));
         all.add(new GetStackTool(environment));
         all.add(new SuspendTool(environment));
+        all.add(new GetThreadsTool(environment));
         all.add(new GetVariablesTool(environment));
         all.add(new ResumeTool(environment));
         all.add(new EvaluateTool(environment));
