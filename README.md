@@ -153,7 +153,7 @@ See also: [Tools documentation](docs/tools.md)
 | read   | `read_console`         | the console output of a launch                                           |
 | read   | `read_error_log`       | entries of the error log, with secrets masked; off by default            |
 
-### Edit (11 tools)
+### Edit (12 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
@@ -164,6 +164,7 @@ See also: [Tools documentation](docs/tools.md)
 | edit   | `extract_code`        | extracts code into a method, local variable or constant                  |
 | edit   | `create_type`         | a new class, interface, record, enum or annotation in its own file       |
 | edit   | `apply_source_action` | generates overrides, accessors, constructors, equals, hashCode, toString |
+| edit   | `clean_up`            | runs the project's Clean Up profile, or a named one, on files            |
 | edit   | `organize_imports`    | Organize Imports on a file or package                                    |
 | edit   | `format_code`         | formats a file or a range of lines                                       |
 | edit   | `apply_quick_fix`     | applies a quick fix                                                      |

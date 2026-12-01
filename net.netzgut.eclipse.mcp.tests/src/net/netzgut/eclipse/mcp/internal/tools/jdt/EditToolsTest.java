@@ -1435,6 +1435,154 @@ class EditToolsTest {
     }
 
     @Nested
+    class CleanUp {
+
+        private static final String CLEANABLE = """
+            package com.example;
+
+            import java.util.List;
+
+            public class Cleanable {
+
+                int total() {
+                    int sum = 1;
+                    return sum;
+                }
+            }
+            """;
+
+        @BeforeEach
+        void writeFileAndProfile() throws CoreException, BackingStoreException {
+            project().write("com/example/Cleanable.java", CLEANABLE);
+            IEclipsePreferences preferences = new ProjectScope(project().project()).getNode("org.eclipse.jdt.ui");
+            preferences.put("cleanup_profile", "_Finals");
+            preferences.put("cleanup_settings_version", "2");
+            preferences.put("cleanup.remove_unused_imports", "false");
+            preferences.put("cleanup.organize_imports", "false");
+            preferences.put("cleanup.make_variable_declarations_final", "true");
+            preferences.put("cleanup.make_local_variable_final", "true");
+            preferences.flush();
+        }
+
+        @Test
+        void shouldUseTheProjectsProfile() throws ToolFailure, IOException {
+            // ACT
+            ToolResult result = call(tool(), "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\"}");
+
+            // ASSERT
+            String text = disk("Cleanable.java");
+            assertTrue(text.contains("final int sum = 1;"), text);
+            assertTrue(text.contains("import java.util.List;"), text);
+            assertTrue(result.text().contains("with the profile Finals"), result.text());
+            assertTrue(result.text().contains("(1 file)"), result.text());
+        }
+
+        @Test
+        void shouldUseANamedProfile() throws ToolFailure, IOException {
+            // ACT
+            call(tool(), "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\",\"profile\":\"Eclipse [built-in]\"}");
+
+            // ASSERT
+            String text = disk("Cleanable.java");
+            assertFalse(text.contains("import java.util.List;"), text);
+        }
+
+        @Test
+        void shouldRefuseAnUnknownProfileWithTheKnownOnes() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\","
+                                                                  + "\"profile\":\"Nobody's\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("Eclipse [built-in]"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseMoreThanTwoHundredFilesUnlessAccepted() throws CoreException, ToolFailure {
+            // ARRANGE
+            for (int index = 0; index < CleanUpTool.LARGE + 1; index++) {
+                project().write("com/many/Many%d.java".formatted(index),
+                                "package com.many;\n\nclass Many%d {\n}\n".formatted(index));
+            }
+
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class, () -> call(tool(), "{\"path\":\"/edit-tools/src/com/many\"}"));
+            ToolResult preview = call(tool(), "{\"path\":\"/edit-tools/src/com/many\",\"preview\":true}");
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("holds 201 Java files"), failure.getMessage());
+            assertTrue(preview.text().contains("would run on 201 files"), preview.text());
+        }
+
+        @Test
+        void shouldOnlyShowTheDiffInAPreview() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result =
+                structured(tool(), "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\",\"preview\":true}");
+
+            // ASSERT
+            assertEquals(CLEANABLE, disk("Cleanable.java"));
+            assertTrue(diff(result, "Cleanable.java").contains("final int sum = 1;"), result.toString());
+        }
+
+        @Test
+        void shouldBeUndoable() throws ToolFailure, CoreException, IOException {
+            // ARRANGE
+            call(tool(), "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\"}");
+
+            // ACT
+            RefactoringCore.getUndoManager().performUndo(null, new NullProgressMonitor());
+
+            // ASSERT
+            assertEquals(CLEANABLE, disk("Cleanable.java"));
+        }
+
+        @Test
+        void shouldUseAProfileByNameThatOnlyTheProjectKeeps() throws ToolFailure, IOException {
+            // ACT
+            call(tool(), "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\",\"profile\":\"Finals\"}");
+
+            // ASSERT
+            String text = disk("Cleanable.java");
+            assertTrue(text.contains("final int sum = 1;"), text);
+        }
+
+        @Test
+        void shouldPreviewTheDiffThatTheRunMakes() throws ToolFailure {
+            // ARRANGE
+            String arguments = "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\",\"profile\":\"Eclipse [built-in]\"%s}";
+            JsonObject preview = structured(tool(), arguments.formatted(",\"preview\":true"));
+
+            // ACT
+            JsonObject run = structured(tool(), arguments.formatted(""));
+
+            // ASSERT
+            assertEquals(diff(preview, "Cleanable.java"), diff(run, "Cleanable.java"));
+        }
+
+        @Test
+        void shouldRefuseWhenTheFileHasUnsavedChanges() throws IOException {
+            // ARRANGE
+            editWithoutSaving("Cleanable.java");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(), "{\"path\":\"/edit-tools/src/com/example/Cleanable.java\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("Cleanable.java"), failure.getMessage());
+            assertEquals(CLEANABLE, disk("Cleanable.java"));
+        }
+
+        private CleanUpTool tool() {
+            return new CleanUpTool(EditToolsTest.this.environment);
+        }
+    }
+
+    @Nested
     class OrganizeImports {
 
         @Test

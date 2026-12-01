@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 48 tools in five tiers.
+The server offers 49 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -492,6 +492,21 @@ Generates members in a Java type, as Eclipse's Source menu does.
   `equals`, `hashCode` and `toString` follow the style last chosen in Eclipse's Generate dialogs, or the dialogs' defaults.
 - An argument that does not apply to the action is refused.
 - `preview: true` shows the diff without changing anything.
+
+Edit > Undo in Eclipse reverts it.
+
+### `clean_up`
+
+Runs Eclipse's Source > Clean Up on `path`, a Java file, a folder or a project.
+
+- The Clean Up profile is the one each project uses, from its own settings or the workspace's.
+  `profile` names another profile of the workspace, such as `Eclipse [built-in]`, or one a project keeps in its own settings.
+  An unknown name is refused, and the refusal lists the known ones.
+- The result names the profile and each clean-up that changed something, with its number of files.
+- More than 200 files is refused, with the count, unless `acceptLarge: true`.
+  `preview: true` on more than 200 files returns the count only, without running the clean-ups.
+- `preview: true` shows the diff without changing anything.
+- A warning from Eclipse refuses the clean-up unless `acceptWarnings: true`.
 
 Edit > Undo in Eclipse reverts it.
 

@@ -29,6 +29,7 @@ import org.eclipse.jdt.core.ICompilationUnit;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.ltk.core.refactoring.Change;
 import org.eclipse.ltk.core.refactoring.CompositeChange;
+import org.eclipse.ltk.core.refactoring.MultiStateTextFileChange;
 import org.eclipse.ltk.core.refactoring.NullChange;
 import org.eclipse.ltk.core.refactoring.PerformChangeOperation;
 import org.eclipse.ltk.core.refactoring.RefactoringCore;
@@ -231,14 +232,10 @@ public final class Edits {
             case NullChange _ -> {
                 // Changes nothing
             }
-            case TextFileChange text -> {
-                IFile file = text.getFile();
-                String path = paths.output(file);
-                UnifiedDiff.Diff diff = UnifiedDiff.of(path, path, read(file), text.getPreviewContent(monitor));
-                if (diff.isEmpty() == false) {
-                    diffs.add(new EditResult.FileDiff(paths.locate(file), diff));
-                }
-            }
+            case TextFileChange text -> diff(text.getFile(), text.getPreviewContent(monitor), paths, diffs);
+            // Clean Up's several passes over one file
+            case MultiStateTextFileChange text when text.getModifiedElement() instanceof IFile file ->
+                diff(file, text.getPreviewContent(monitor), paths, diffs);
             default -> {
                 Object element = change.getModifiedElement();
                 if (element instanceof IFile || element instanceof ICompilationUnit) {
@@ -248,6 +245,17 @@ public final class Edits {
                     other.add(change.getName());
                 }
             }
+        }
+    }
+
+    private static void diff(IFile file,
+                             String after,
+                             PathContext paths,
+                             List<EditResult.FileDiff> diffs) throws ToolFailure {
+        String path = paths.output(file);
+        UnifiedDiff.Diff diff = UnifiedDiff.of(path, path, read(file), after);
+        if (diff.isEmpty() == false) {
+            diffs.add(new EditResult.FileDiff(paths.locate(file), diff));
         }
     }
 
