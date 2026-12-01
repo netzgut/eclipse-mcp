@@ -190,7 +190,7 @@ A refactoring that Eclipse warns about is refused unless the call sets `acceptWa
 | launch | `launch`              | starts an allowed configuration; `restart` stops the agent's earlier run |
 | launch | `terminate`           | stops a launch, or disconnects from an attached JVM                      |
 
-### Debug (10 tools)
+### Debug (11 tools)
 
 | Tier   | Tool                  | What it does                                                             |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
@@ -200,10 +200,11 @@ A refactoring that Eclipse warns about is refused unless the call sets `acceptWa
 | debug  | `read_logpoints`      | the values logpoints logged, without stopping the launch                 |
 | debug  | `get_stack`           | where a launch stopped, with the top frame's variables                   |
 | debug  | `get_variables`       | the variables of a frame, expanded by path, `toString()` on request      |
-| debug  | `resume`              | resumes or steps a stopped thread and waits for the next stop            |
+| debug  | `resume`              | resumes, steps or drops to a frame, and waits for the next stop          |
 | debug  | `suspend`             | suspends a launch to see where it hangs                                  |
 | debug  | `get_threads`         | the threads of a launch; a dump adds stacks, monitors and deadlocks      |
 | debug  | `evaluate`            | evaluates a Java expression in a stopped frame                           |
+| debug  | `set_variable`        | sets a local, field or array element in a stopped frame                  |
 
 ### How they behave
 

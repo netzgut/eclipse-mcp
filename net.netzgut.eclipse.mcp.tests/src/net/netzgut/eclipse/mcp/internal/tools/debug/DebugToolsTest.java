@@ -104,6 +104,7 @@ class DebugToolsTest {
     private static final String THROWER_PATH = "/debug-app/src/app/Thrower.java";
     private static final String DEADLOCK_PATH = "/debug-app/src/app/Deadlock.java";
     private static final String FIELDS_PATH = "/debug-app/src/app/Fields.java";
+    private static final String EACH_PATH = "/debug-app/src/app/Each.java";
 
     private static final String COUNTER = """
         package app;
@@ -358,6 +359,9 @@ class DebugToolsTest {
     /// Line of the `println` in `draw` of [#SHAPES], after every local is set.
     private static final int SHAPES_DRAW_LINE = 22;
 
+    /// The first line of `draw` in [#SHAPES].
+    private static final int SHAPES_DRAW_START_LINE = 19;
+
     private static final String ADDER_TEST = """
         package tests;
 
@@ -481,6 +485,25 @@ class DebugToolsTest {
     /// Line of `int seen = count;` in [#FIELDS].
     private static final int FIELDS_READ_LINE = 13;
 
+    /// A lambda that `forEach` of the JDK calls, so a frame of a library class lies between it and `main`.
+    private static final String EACH = """
+        package app;
+
+        import java.util.List;
+
+        public class Each {
+
+            public static void main(String[] args) {
+                List.of("a", "b").forEach(item -> {
+                    System.out.println(item);
+                });
+            }
+        }
+        """;
+
+    /// Line of the `println` in the lambda of [#EACH].
+    private static final int EACH_LAMBDA_LINE = 9;
+
     private static final String JAVA_APPLICATION = "org.eclipse.jdt.launching.localJavaApplication";
 
     private final ILaunchManager                manager        = DebugPlugin.getDefault().getLaunchManager();
@@ -509,6 +532,7 @@ class DebugToolsTest {
         app.write("app/Thrower.java", THROWER);
         app.write("app/Deadlock.java", DEADLOCK);
         app.write("app/Fields.java", FIELDS);
+        app.write("app/Each.java", EACH);
         app.project().build(IncrementalProjectBuilder.FULL_BUILD, new NullProgressMonitor());
         this.project = app;
 
@@ -530,6 +554,7 @@ class DebugToolsTest {
         this.configurations.add(configuration("Debug Thrower", "app.Thrower"));
         this.configurations.add(configuration("Debug Deadlock", "app.Deadlock"));
         this.configurations.add(configuration("Debug Fields", "app.Fields"));
+        this.configurations.add(configuration("Debug Each", "app.Each"));
 
         LaunchRegistry registry = LaunchRegistry.start(this.manager);
         Debugger created = new Debugger(registry,
@@ -1819,6 +1844,203 @@ class DebugToolsTest {
             assertTrue(failure.getMessage().contains("comes from a suspend"), failure.getMessage());
         }
 
+        @Test
+        void shouldSetALocal() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = set(stop, "count", "42");
+
+            // ASSERT
+            assertEquals("3", result.getAsJsonObject("before").get("value").getAsString());
+            assertEquals("42", result.getAsJsonObject("after").get("value").getAsString());
+            assertEquals("42", read(stop, "count"));
+        }
+
+        @Test
+        void shouldSetAStaticFieldToAMethodsResultThatTheProgramReads() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Fields", FIELDS_PATH, FIELDS_READ_LINE);
+
+            // ACT
+            set(stop, "count", "Integer.parseInt(\\\"41\\\") + 1");
+
+            // ASSERT
+            JsonObject stepped = structured(new ResumeTool(environment()),
+                                            "{\"stop\":\"%s\",\"action\":\"step_over\"}".formatted(stop));
+            String next = stepped.getAsJsonObject("stop").get("id").getAsString();
+            assertEquals("42", read(next, "seen"));
+        }
+
+        @Test
+        void shouldSetAnArrayElement() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            set(stop, "numbers[1]", "20");
+
+            // ASSERT
+            assertEquals("20", read(stop, "numbers[1]"));
+        }
+
+        @Test
+        void shouldBoxAValueIntoAWrapper() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = set(stop, "boxed", "5");
+
+            // ASSERT
+            assertEquals("5", result.getAsJsonObject("after").get("value").getAsString());
+        }
+
+        @Test
+        void shouldNarrowAConstantThatFits() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Fields", FIELDS_PATH, FIELDS_READ_LINE);
+
+            // ACT
+            JsonObject result = set(stop, "small", "5");
+
+            // ASSERT
+            assertEquals("5", result.getAsJsonObject("after").get("value").getAsString());
+        }
+
+        @Test
+        void shouldRefuseAValueThatDoesNotFitWithTheCompilersReason() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Fields", FIELDS_PATH, FIELDS_READ_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> set(stop, "small", "300"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("does not fit small"), failure.getMessage());
+            JsonObject small = structured(new EvaluateTool(environment()),
+                                          "{\"stop\":\"%s\",\"expression\":\"small\"}".formatted(stop));
+            assertEquals("0", small.getAsJsonObject("value").get("value").getAsString());
+        }
+
+        @Test
+        void shouldWidenAnIntIntoALong() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Fields", FIELDS_PATH, FIELDS_READ_LINE);
+
+            // ACT
+            JsonObject result = set(stop, "total", "5");
+
+            // ASSERT
+            assertEquals("5", result.getAsJsonObject("after").get("value").getAsString());
+        }
+
+        @Test
+        void shouldSetAVariableOfAFrameBelowTheTopToNull() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Swapper", SWAPPER_PATH, SWAPPER_RETURN_LINE);
+
+            // ACT
+            JsonObject result = structured(new SetVariableTool(environment()),
+                                           "{\"stop\":\"%s\",\"frame\":1,\"variable\":\"args\",\"value\":\"null\"}"
+                                               .formatted(stop));
+
+            // ASSERT
+            assertEquals(1, result.get("frame").getAsInt());
+            assertEquals("null", result.getAsJsonObject("after").get("value").getAsString());
+        }
+
+        @Test
+        void shouldReportACancelledCallAsCancelled() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> cancelledCall(new SetVariableTool(environment()),
+                                                                   "{\"stop\":\"%s\",\"variable\":\"count\",\"value\":\"42\"}"
+                                                                       .formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("cancelled"), failure.getMessage());
+            assertEquals("3", read(stop, "count"));
+        }
+
+        @Test
+        void shouldRefuseAFinalField() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> set(stop, "this.color", "Color.RED"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("is final"), failure.getMessage());
+            assertEquals("GREEN", read(stop, "this.color"));
+        }
+
+        @Test
+        void shouldRefuseAnElementOfACollection() throws ToolFailure {
+            // ARRANGE
+            String stop = stopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new SetVariableTool(environment()),
+                                                          "{\"stop\":\"%s\",\"variable\":\"this.names[0]\",\"value\":\"\\\"x\\\"\"}"
+                                                              .formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("is a collection"), failure.getMessage());
+        }
+
+        @Test
+        void shouldSetALiteralButRefuseACallInAStopFromSuspend() throws ToolFailure, InterruptedException {
+            // ARRANGE
+            LaunchRegistry.Entry entry = launch("Debug Looper", ",\"breakpoints\":[]");
+            assertTrue(waitFor(() -> entry.console().read(null, 10).text().contains("looping")), "Looper did not run");
+            JsonObject suspended = structured(new SuspendTool(environment()), "{\"launch\":\"%s\"}".formatted(entry.id()));
+            JsonObject main = null;
+            for (JsonElement element : suspended.getAsJsonArray("stops")) {
+                if (element.getAsJsonObject().get("thread").getAsString().equals("main")) {
+                    main = element.getAsJsonObject();
+                }
+            }
+            assertNotNull(main, suspended.toString());
+            String stop = main.get("id").getAsString();
+            int found = -1;
+            for (JsonElement element : main.getAsJsonArray("frames")) {
+                if (element.getAsJsonObject().get("method").getAsString().equals("app.Looper.main(String[])")) {
+                    found = element.getAsJsonObject().get("index").getAsInt();
+                }
+            }
+            assertTrue(found >= 0, main.toString());
+            int frame = found;
+            String address = "{\"stop\":\"%s\",\"frame\":%d,\"variable\":\"ticks\",\"value\":\"%s\"}";
+
+            // ACT
+            JsonObject literal = structured(new SetVariableTool(environment()), address.formatted(stop, frame, "-5"));
+            ToolFailure call = assertThrows(ToolFailure.class,
+                                            () -> call(new SetVariableTool(environment()),
+                                                       address.formatted(stop, frame, "Math.abs(-5)")));
+
+            // ASSERT
+            assertEquals("-5", literal.getAsJsonObject("after").get("value").getAsString());
+            assertTrue(call.getMessage().contains("comes from a suspend"), call.getMessage());
+        }
+
+        private JsonObject set(String stop, String variable, String value) throws ToolFailure {
+            return structured(new SetVariableTool(environment()),
+                              "{\"stop\":\"%s\",\"variable\":\"%s\",\"value\":\"%s\"}".formatted(stop, variable, value));
+        }
+
+        private String read(String stop, String path) throws ToolFailure {
+            return structured(new GetVariablesTool(environment()),
+                              "{\"stop\":\"%s\",\"path\":\"%s\"}".formatted(stop, path))
+                .getAsJsonObject("value").get("value").getAsString();
+        }
+
         private JsonObject described(String stop, String path) throws ToolFailure {
             return structured(new GetVariablesTool(environment()),
                               "{\"stop\":\"%s\",\"path\":\"%s\",\"toString\":true}".formatted(stop, path));
@@ -1983,6 +2205,112 @@ class DebugToolsTest {
             assertEquals("exception", next.get("reason").getAsString());
             assertEquals("eclipse", next.get("breakpoint").getAsString());
             assertEquals("java.lang.IllegalStateException", next.get("exception").getAsString());
+        }
+
+        @Test
+        void shouldDropToAFrameAndStopAtTheStartOfItsMethod() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            JsonObject result = structured(new ResumeTool(environment()),
+                                           "{\"stop\":\"%s\",\"action\":\"drop_to_frame\",\"frame\":0}".formatted(stop));
+
+            // ASSERT
+            JsonObject next = result.getAsJsonObject("stop");
+            assertNotNull(next, result.toString());
+            assertFalse(next.get("id").getAsString().equals(stop));
+            JsonObject top = topFrame(next);
+            assertEquals("app.Shapes.draw(int)", top.get("method").getAsString());
+            assertEquals(SHAPES_DRAW_START_LINE, top.get("line").getAsInt());
+            assertTrue(result.get("note").getAsString().contains("side effect"), result.toString());
+        }
+
+        @Test
+        void shouldDropToAFrameOfAFilteredClassAndStopAtItsStart() throws ToolFailure {
+            // ARRANGE
+            JsonObject stop = firstStopObject("Debug Each", EACH_PATH, EACH_LAMBDA_LINE);
+            String id = stop.get("id").getAsString();
+            Stops.Stop open = debugger().stops().find(id);
+            assertNotNull(open);
+            ((IJavaDebugTarget) open.thread().getDebugTarget()).setStepFilters(new String[] { "java.*" });
+            int forEach = -1;
+            for (JsonElement element : stop.getAsJsonArray("frames")) {
+                if (element.getAsJsonObject().get("method").getAsString().contains(".forEach(")) {
+                    forEach = element.getAsJsonObject().get("index").getAsInt();
+                }
+            }
+            assertTrue(forEach > 0, stop.toString());
+
+            // ACT
+            JsonObject result = structured(new ResumeTool(environment()),
+                                           "{\"stop\":\"%s\",\"action\":\"drop_to_frame\",\"frame\":%d}".formatted(id,
+                                                                                                                         forEach));
+
+            // ASSERT
+            JsonObject next = result.getAsJsonObject("stop");
+            assertNotNull(next, result.toString());
+            assertTrue(topFrame(next).get("method").getAsString().contains(".forEach("), result.toString());
+        }
+
+        @Test
+        void shouldRefuseToDropToAFrameWhileTheThreadRunsAnEvaluation() throws ToolFailure, InterruptedException {
+            // ARRANGE: the evaluation of size() sleeps for a minute and runs on after its timeout
+            setLine(SLOW_LISTS_PATH, SLOW_LISTS_LINE, "");
+            LaunchRegistry.Entry entry = launch("Debug SlowLists", "");
+            assertTrue(waitFor(() -> debugger().stops().of(entry.launch()).isEmpty() == false), "main did not stop");
+            String stop = debugger().stops().of(entry.launch()).getFirst().id();
+            ToolResult evaluated = call(new EvaluateTool(environment()),
+                                        "{\"stop\":\"%s\",\"expression\":\"slow.size()\",\"timeoutSeconds\":1}"
+                                            .formatted(stop));
+            assertTrue(evaluated.isError(), evaluated.text());
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new ResumeTool(environment()),
+                                                          "{\"stop\":\"%s\",\"action\":\"drop_to_frame\",\"frame\":0}"
+                                                              .formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("runs an evaluation"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseToDropToTheBottomFrame() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new ResumeTool(environment()),
+                                                          "{\"stop\":\"%s\",\"action\":\"drop_to_frame\",\"frame\":1}"
+                                                              .formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("bottom frame"), failure.getMessage());
+        }
+
+        @Test
+        void shouldRefuseAFrameBeyondTheStack() throws ToolFailure {
+            // ARRANGE
+            String stop = firstStopIn("Debug Shapes", SHAPES_PATH, SHAPES_DRAW_LINE);
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(new ResumeTool(environment()),
+                                                          "{\"stop\":\"%s\",\"action\":\"drop_to_frame\",\"frame\":9}"
+                                                              .formatted(stop)));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("frame 9 does not exist"), failure.getMessage());
+        }
+
+        private JsonObject firstStopObject(String configuration, String path, int line) throws ToolFailure {
+            setLine(path, line, "");
+            LaunchRegistry.Entry entry = launch(configuration, "");
+            JsonObject result = structured(new GetStackTool(environment()),
+                                           "{\"launch\":\"%s\",\"waitSeconds\":30}".formatted(entry.id()));
+            return result.getAsJsonArray("stops").get(0).getAsJsonObject();
         }
 
         private String firstStopIn(String configuration, String path, int line) throws ToolFailure {
@@ -2352,7 +2680,8 @@ class DebugToolsTest {
     class UserLaunchRefusals {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "evaluate", "get_variables", "resume", "suspend", "set_breakpoint", "read_logpoints" })
+        @ValueSource(strings = { "evaluate", "get_variables", "resume", "suspend", "set_breakpoint", "read_logpoints",
+                                 "set_variable", "drop_to_frame", "watchpoint", "class_load" })
         void shouldRefuseAUserLaunchWithTheSettingOff(String tool) throws ToolFailure, CoreException, InterruptedException {
             // ARRANGE
             DebugToolsTest.this.settings.set(settings(true, true));
@@ -2386,6 +2715,14 @@ class DebugToolsTest {
                                           "{\"path\":\"%s\",\"line\":%d,\"launches\":[\"%s\"]}".formatted(COUNTER_PATH,
                                                                                                              COUNTER_LOOP_LINE,
                                                                                                              launch));
+            case "set_variable" -> call(new SetVariableTool(environment()),
+                                        "{\"stop\":\"%s\",\"variable\":\"ticks\",\"value\":\"1\"}".formatted(stop));
+            case "drop_to_frame" -> call(new ResumeTool(environment()),
+                                         "{\"stop\":\"%s\",\"action\":\"drop_to_frame\",\"frame\":0}".formatted(stop));
+            case "watchpoint" -> call(new SetBreakpointTool(environment()),
+                                      "{\"field\":\"app.Looper#ticks\",\"launches\":[\"%s\"]}".formatted(launch));
+            case "class_load" -> call(new SetBreakpointTool(environment()),
+                                      "{\"classLoad\":\"app.Looper\",\"launches\":[\"%s\"]}".formatted(launch));
             default -> throw new IllegalArgumentException(tool);
         };
     }
@@ -2750,6 +3087,17 @@ class DebugToolsTest {
         OutputSchemas.check(tool.definition(), result);
 
         return result;
+    }
+
+    /// Calls the tool as a client that gave up before the call started.
+    private static ToolResult cancelledCall(Tool tool, String arguments) throws ToolFailure {
+        RequestMeta meta = new RequestMeta(Protocol.VERSION, new JsonObject(), null, null);
+        CallContext context = CallContext.of(meta, //
+                                             _ -> {
+                                             },
+                                             () -> true);
+
+        return tool.call(JsonParser.parseString(arguments).getAsJsonObject(), context);
     }
 
     private static JsonObject structured(Tool tool, String arguments) throws ToolFailure {

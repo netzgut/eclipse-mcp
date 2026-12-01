@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 50 tools in five tiers.
+The server offers 51 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -796,12 +796,13 @@ Reads the variables of a frame, by `stop` and `frame`.
 
 Resumes the thread of a stop, by `stop` and `action`.
 
-| `action`      | Effect                       |
-| ------------- | ---------------------------- |
-| `resume`      | runs on, the default         |
-| `step_over`   | the next line in this method |
-| `step_into`   | into the call on this line   |
-| `step_return` | back to the caller           |
+| `action`        | Effect                                          |
+| --------------- | ----------------------------------------------- |
+| `resume`        | runs on, the default                            |
+| `step_over`     | the next line in this method                    |
+| `step_into`     | into the call on this line                      |
+| `step_return`   | back to the caller                              |
+| `drop_to_frame` | runs the method of `frame` again from its start |
 
 - A step skips what Eclipse's step filter list names.
   The list applies even when the _Use Step Filters_ toggle is off.
@@ -813,6 +814,11 @@ Resumes the thread of a stop, by `stop` and `action`.
 - It lists the launch's other open stops.
 - An ended test run points to `get_test_results`.
 - Cancelling in the client ends the wait, not the launch.
+- `drop_to_frame` needs `frame`, the index of the frame whose method runs again.
+  The frames above it are popped, and the thread stops at the start of that method with a new stop.
+  Step filters do not apply, so it stops there even in a filtered class, such as one of the JDK.
+  Side effects of the dropped frames stay, such as changed fields or written files; the result says so.
+  It is refused for the bottom frame, at or above a native frame, while the thread runs an evaluation, and when the JVM cannot pop frames.
 
 ### `suspend`
 
@@ -854,6 +860,26 @@ Evaluates a Java expression in a frame, by `stop`, `frame` and `expression`.
 - `timeoutSeconds` defaults to 30.
   An evaluation that runs longer is reported as `timedOut`.
   Eclipse is asked to end it, and a method call in progress runs until it returns.
+
+### `set_variable`
+
+Sets a variable in a frame, by `stop`, `frame`, `variable` and `value`.
+
+- `variable` is a path as `get_variables` takes it, such as `count`, `this.total` or `items[2]`.
+  It names a local, a field or an array element.
+  Its first step may also be a field the frame sees without `this`, such as a static field of its class.
+- An element of a collection is refused: `get_variables` shows a copy of its elements.
+  Call a method such as `set` with `evaluate` instead.
+- A result of `evaluate`, such as `$1`, is no variable and is refused.
+- A final field is refused.
+  The compiler copies a static final constant into the code that reads it, and the JVM may keep the old value of other final fields.
+- `value` is a Java expression evaluated in the frame, as `evaluate` does, with `timeoutSeconds` defaulting to 30.
+  It runs in the debugged JVM.
+- Java's assignment rules apply, as if `value` were assigned in the source.
+  `5` boxes into an `Integer` and fits a `byte`, while `300` does not fit a `byte` and is refused with the compiler's reason.
+- In a stop from `suspend` the JVM cannot call methods, so only a value that needs no call can be set, such as a literal into an `int`.
+  Boxing needs a call.
+- The result has the value `before` and `after`, rendered as `get_variables` renders them.
 
 ## Resources
 

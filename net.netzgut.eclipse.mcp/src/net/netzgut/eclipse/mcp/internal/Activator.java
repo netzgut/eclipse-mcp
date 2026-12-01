@@ -51,6 +51,7 @@ import net.netzgut.eclipse.mcp.internal.tools.debug.ReadLogpointsTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.RemoveBreakpointTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.ResumeTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.SetBreakpointTool;
+import net.netzgut.eclipse.mcp.internal.tools.debug.SetVariableTool;
 import net.netzgut.eclipse.mcp.internal.tools.debug.SuspendTool;
 import net.netzgut.eclipse.mcp.internal.tools.edit.OpenInEditorTool;
 import net.netzgut.eclipse.mcp.internal.tools.execute.BuildTool;
@@ -294,6 +295,7 @@ public class Activator implements BundleActivator {
         all.add(new GetVariablesTool(environment));
         all.add(new ResumeTool(environment));
         all.add(new EvaluateTool(environment));
+        all.add(new SetVariableTool(environment));
 
         Supplier<List<String>> unsaved = () -> {
             PathContext paths = environment.paths();

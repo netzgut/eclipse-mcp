@@ -201,7 +201,7 @@ public final class JdiValues {
 
     /// Whether a type is a map or a collection, read from its interfaces without a call. A map comes first, for a type
     /// that is both.
-    private static @Nullable Shape shape(@Nullable IJavaType type) throws DebugException {
+    static @Nullable Shape shape(@Nullable IJavaType type) throws DebugException {
         if (type instanceof IJavaClassType _ == false) {
             return null;
         }

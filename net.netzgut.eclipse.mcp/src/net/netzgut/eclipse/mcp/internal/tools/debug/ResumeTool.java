@@ -39,17 +39,20 @@ public final class ResumeTool extends BaseTool {
     private static final String DESCRIPTION =
         "Resumes the thread of a stop, such as S7, and waits for the next stop. action is resume, the default, "
                                               + "step_over (the next line in this method), step_into (into the call on this line) or step_return (back "
-                                              + "to the caller). A step waits for its own thread; resume waits for the next new stop in any thread of "
+                                              + "to the caller) or drop_to_frame (pop the frames down to frame and run its method again from the start). "
+                                              + "Side effects of a dropped frame stay, such as changed fields or written files. A step waits for its own thread; resume waits for the next new stop in any thread of "
                                               + "the launch. The result is the new stop as get_stack shows it, or that the launch still runs or has "
-                                              + "ended, and lists the launch's other open stops. Steps skip what Eclipse's step filters name. "
+                                              + "ended, and lists the launch's other open stops. Steps skip what Eclipse's step filters name; drop_to_frame does not. "
                                               + "Cancelling ends the wait, not the launch.";
 
     private static final String INPUT_SCHEMA =
         """
         {"type": "object", "properties": {
            "stop": {"type": "string", "description": "A stop, such as S7"},
-           "action": {"type": "string", "enum": ["resume", "step_over", "step_into", "step_return"],
+           "action": {"type": "string", "enum": ["resume", "step_over", "step_into", "step_return", "drop_to_frame"],
                       "description": "Default resume"},
+           "frame": {"type": "integer", "minimum": 0,
+                     "description": "drop_to_frame only: the frame whose method runs again; 0 is the top"},
            "waitSeconds": {"type": "integer", "minimum": 0, "maximum": 1800,
                            "description": "Wait this long for the next stop; default 30"}},
          "required": ["stop"], "additionalProperties": false}
@@ -66,6 +69,7 @@ public final class ResumeTool extends BaseTool {
                                                                                 "stop": %s,
                                                                                 "exitCode": {"type": "integer"},
                                                                                 "testRun": {"type": "boolean", "description": "The launch is a test run; get_test_results reads its results"},
+                                                                                "note": {"type": "string", "description": "What drop_to_frame did not undo"},
                                                                                 "otherStops": {"type": "array", "items": {"type": "string"},
                                                                                                "description": "Other open stops of the launch"}},
                                                                               "required": ["launch", "state", "otherStops"]}
@@ -73,6 +77,10 @@ public final class ResumeTool extends BaseTool {
                                                               .getAsJsonObject();
 
     private static final int DEFAULT_WAIT_SECONDS = 30;
+
+    static final String DROPPED =
+        "Dropping to a frame undoes no side effect: changed fields, written files and other effects of the dropped "
+                                  + "frames stay.";
 
     /// How often a step that ended in a filtered class is stepped out of again.
     private static final int FILTER_RETRIES = 10;
@@ -90,6 +98,28 @@ public final class ResumeTool extends BaseTool {
         Stops.Stop stop = DebugTools.stop(arguments.string("stop"), debugger);
         Stepping.Action action = action(arguments.optionalString("action"));
         Duration wait = Duration.ofSeconds(arguments.integer("waitSeconds", DEFAULT_WAIT_SECONDS));
+
+        Integer frame = arguments.optionalInteger("frame");
+        if (action == Stepping.Action.DROP_TO_FRAME) {
+            if (frame == null) {
+                throw new ToolFailure("drop_to_frame needs frame, the index of the frame whose method runs again.");
+            }
+
+            String refusal;
+            try {
+                refusal = Stepping.dropRefusal(stop, frame);
+            }
+            catch (DebugException e) {
+                throw new ToolFailure("Eclipse could not read the frames of %s: %s".formatted(stop.id(),
+                                                                                              e.getStatus().getMessage()));
+            }
+            if (refusal != null) {
+                throw new ToolFailure(refusal);
+            }
+        }
+        else if (frame != null) {
+            throw new ToolFailure("frame applies to drop_to_frame only.");
+        }
 
         if (Stepping.can(stop, action) == false) {
             throw new ToolFailure("The thread of %s cannot %s here, such as in a native method or an obsolete frame.".formatted(stop.id(),
@@ -113,15 +143,15 @@ public final class ResumeTool extends BaseTool {
         Stops.Stop next;
         try {
             if (action.isStep()) {
-                target.setStepFiltersEnabled(true);
+                target.setStepFiltersEnabled(action.usesStepFilters());
             }
 
-            Stepping.start(stop, action);
+            Stepping.start(stop, action, frame == null ? 0 : frame);
             next = debugger.stops().awaitNew(stop.launch(), known, only, wait, context::isCancelled);
 
             int retries = 0;
             while (next != null
-                   && action.isStep()
+                   && action.usesStepFilters()
                    && retries < FILTER_RETRIES
                    && Stepping.isFiltered(next, target.getStepFilters())) {
                 known.add(next.id());
@@ -149,7 +179,12 @@ public final class ResumeTool extends BaseTool {
             }
         }
 
-        return DebugTools.withHotCodeReplace(result(entry, next, debugger, wait), entry.launch(), debugger);
+        ToolResult result = result(entry, next, debugger, wait);
+        if (action == Stepping.Action.DROP_TO_FRAME) {
+            result = dropped(result);
+        }
+
+        return DebugTools.withHotCodeReplace(result, entry.launch(), debugger);
     }
 
     private ToolResult result(LaunchRegistry.Entry entry, Stops.@Nullable Stop next, Debugger debugger, Duration wait) {
@@ -200,6 +235,13 @@ public final class ResumeTool extends BaseTool {
         }
 
         return ToolResult.of(text.toString(), json);
+    }
+
+    /// The result with the note that dropping to a frame undoes no side effect.
+    private static ToolResult dropped(ToolResult result) {
+        JsonObject json = result.structuredContent() instanceof JsonObject object ? object.deepCopy() : new JsonObject();
+        json.addProperty("note", DROPPED);
+        return new ToolResult(result.text() + "\n" + DROPPED, json, result.isError());
     }
 
     private static Stepping.Action action(@Nullable String name) {

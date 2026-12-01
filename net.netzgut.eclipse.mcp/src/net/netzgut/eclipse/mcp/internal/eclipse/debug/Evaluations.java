@@ -98,6 +98,18 @@ public final class Evaluations {
         }
     }
 
+    /// The value of an expression for an assignment, or why there is none.
+    public sealed interface Assignable {
+
+        /// The expression's value. The JVM does not collect it until [Evaluations#release(IJavaObject)] is called.
+        record Ready(IJavaValue value) implements Assignable {
+        }
+
+        /// The expression has no value: it has none, does not compile, threw, or ran too long.
+        record Failed(Outcome outcome) implements Assignable {
+        }
+    }
+
     private record Kept(String name, IJavaValue value) {
     }
 
@@ -140,6 +152,46 @@ public final class Evaluations {
         }
 
         return outcome(stop, result, elements);
+    }
+
+    /// Evaluates the expression in the frame of the stop for an assignment and waits for the value. Unlike
+    /// [#evaluate], the value is not kept as a result.
+    ///
+    /// @throws DebugException when the evaluation cannot start, such as in a thread that is evaluating already
+    public Assignable assignable(Stops.Stop stop,
+                                 IJavaStackFrame frame,
+                                 String expression,
+                                 Duration timeout,
+                                 BooleanSupplier cancelled) throws DebugException {
+        IJavaProject project = requireProject(frame, stop.launch());
+        IJavaDebugTarget target = (IJavaDebugTarget) frame.getDebugTarget();
+        IAstEvaluationEngine engine = EvaluationManager.newAstEvaluationEngine(project, target);
+        CompletableFuture<IEvaluationResult> done = new CompletableFuture<>();
+        done.whenComplete((_, _) -> engine.dispose());
+
+        engine.evaluate(expression,
+                        frame,
+                        done::complete,
+                        DebugEvent.EVALUATION_IMPLICIT | IAstEvaluationEngine.DISABLE_GC_ON_RESULT,
+                        false);
+
+        IEvaluationResult result = await(done, timeout, cancelled);
+        if (result == null) {
+            return new Assignable.Failed(new Outcome.TimedOut(abandon(done, stop.thread())));
+        }
+
+        if (result.hasErrors()) {
+            DebugException exception = result.getException();
+            return new Assignable.Failed(exception != null ? threw(exception)
+                                                           : new Outcome.Invalid(List.of(result.getErrorMessages())));
+        }
+
+        IJavaValue value = result.getValue();
+        if (value == null || VOID.equals(value.getReferenceTypeName())) {
+            return new Assignable.Failed(new Outcome.NoValue());
+        }
+
+        return new Assignable.Ready(value);
     }
 
     /// A reader for the elements of collections in the thread of the stop, for one tool call. It reads nothing for a
@@ -366,7 +418,7 @@ public final class Evaluations {
     }
 
     /// Lets the JVM collect an object that an evaluation kept from it.
-    static void release(IJavaObject object) {
+    public static void release(IJavaObject object) {
         try {
             object.enableCollection();
         }
