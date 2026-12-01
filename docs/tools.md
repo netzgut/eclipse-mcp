@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 47 tools in five tiers.
+The server offers 48 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -462,6 +462,38 @@ Creates a new Java type in its own file, as Eclipse's New Type wizard writes it.
 - `preview: true` shows the file without creating it.
 
 Edit > Undo in Eclipse deletes the file again, and each package folder it created.
+
+### `apply_source_action`
+
+Generates members in a Java type, as Eclipse's Source menu does.
+`symbol` names the type, `action` picks the generator.
+
+| `action` | Generates | Arguments |
+| -------- | --------- | --------- |
+| `override` | Implementations or overrides of inherited methods | `methods`, such as `run` or `compareTo(Object)`; every abstract method without it |
+| `accessors` | Getters and setters | `fields`, `getters` and `setters`, both true by default |
+| `constructor` | A constructor from fields, or one per super constructor | `fields`, `superConstructors` such as `()` or `(String, int)`, or both |
+| `equalsHashCode` | `equals` and `hashCode` | `fields` |
+| `toString` | `toString` | `fields` |
+
+- `fields` defaults to every field that is neither static nor transient, for `equalsHashCode` and `toString`.
+  `accessors` generates in the order the type declares the fields; the other actions use the order of `fields`.
+- `methods` may name a method by the erasure of its declaration.
+  `compareTo(Object)` names `compareTo(Foo)` of `Comparable<Foo>`.
+  A name that matches nothing is refused, and the refusal lists the methods of that name, or else all, that can be overridden.
+- A constructor from fields calls the super constructor without arguments, unless `superConstructors` names one.
+- `after` names a member to insert after, such as `name` or `greet(String)`.
+  For a field declared together with others, as `a` in `int a, b;`, it inserts after the whole declaration.
+  The default is the end of the type.
+- A member that exists already is refused, unless `replace: true`.
+  The diff then shows the old member as removed.
+- A record is refused for `accessors`, `constructor` and `equalsHashCode`, an interface for everything but `override`.
+- The code follows the project's code templates, comment setting and formatter.
+  `equals`, `hashCode` and `toString` follow the style last chosen in Eclipse's Generate dialogs, or the dialogs' defaults.
+- An argument that does not apply to the action is refused.
+- `preview: true` shows the diff without changing anything.
+
+Edit > Undo in Eclipse reverts it.
 
 ### `organize_imports`
 

@@ -1199,6 +1199,242 @@ class EditToolsTest {
     }
 
     @Nested
+    class SourceActions {
+
+        private static final String TASK = """
+            package com.example;
+
+            public abstract class Task implements Runnable {
+
+                private String name;
+
+                private int priority;
+
+                public abstract int cost();
+            }
+            """;
+
+        private static final String CHORE = """
+            package com.example;
+
+            public class Chore extends Task {
+            }
+            """;
+
+        private static final String POINT = """
+            package com.example;
+
+            public record Point(int x, int y) {
+            }
+            """;
+
+        private static final String RANK = """
+            package com.example;
+
+            public class Rank implements Comparable<Rank> {
+            }
+            """;
+
+        private static final String PAIR = """
+            package com.example;
+
+            public class Pair {
+
+                int left, right;
+
+                void run() {
+                }
+            }
+            """;
+
+        @BeforeEach
+        void writeTypes() throws CoreException {
+            project().write("com/example/Task.java", TASK);
+            project().write("com/example/Chore.java", CHORE);
+            project().write("com/example/Point.java", POINT);
+            project().write("com/example/Rank.java", RANK);
+            project().write("com/example/Pair.java", PAIR);
+        }
+
+        @Test
+        void shouldOverrideAMethodNamedByTheErasureOfItsDeclaration() throws ToolFailure, IOException {
+            // ACT
+            call(tool(), "{\"symbol\":\"com.example.Rank\",\"action\":\"override\",\"methods\":[\"compareTo(Object)\"]}");
+
+            // ASSERT
+            String text = disk("Rank.java");
+            assertTrue(text.contains("public int compareTo(Rank "), text);
+        }
+
+        @Test
+        void shouldNameTheOverridableMethodsOfThatNameWhenNoneMatches() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"symbol\":\"com.example.Rank\",\"action\":\"override\","
+                                                                  + "\"methods\":[\"compareTo(String)\"]}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("It can override compareTo(Rank)."), failure.getMessage());
+        }
+
+        @Test
+        void shouldInsertAfterTheWholeDeclarationOfAField() throws ToolFailure, IOException {
+            // ACT
+            call(tool(),
+                 "{\"symbol\":\"com.example.Pair\",\"action\":\"accessors\",\"fields\":[\"left\"],\"setters\":false,"
+                         + "\"after\":\"left\"}");
+
+            // ASSERT
+            String text = disk("Pair.java");
+            int getter = text.indexOf("int getLeft()");
+            assertTrue(getter > text.indexOf("int left, right;"), text);
+            assertTrue(getter < text.indexOf("void run()"), text);
+        }
+
+        @Test
+        void shouldRefuseWhenTheFileHasUnsavedChanges() throws IOException {
+            // ARRANGE
+            editWithoutSaving("Task.java");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"symbol\":\"com.example.Task\",\"action\":\"toString\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("Task.java"), failure.getMessage());
+            assertEquals(TASK, disk("Task.java"));
+        }
+
+        @Test
+        void shouldGenerateGettersAndSettersForTwoFields() throws ToolFailure, IOException {
+            // ACT
+            ToolResult result =
+                call(tool(), "{\"symbol\":\"com.example.Task\",\"action\":\"accessors\",\"fields\":[\"name\",\"priority\"]}");
+
+            // ASSERT
+            String text = disk("Task.java");
+            assertTrue(text.contains("public String getName() {"), text);
+            assertTrue(text.contains("public void setPriority(int priority) {"), text);
+            assertTrue(result.text().contains("getName(), setName(String)"), result.text());
+        }
+
+        @Test
+        void shouldGenerateAConstructorFromFields() throws ToolFailure, IOException {
+            // ACT
+            call(tool(), "{\"symbol\":\"com.example.Task\",\"action\":\"constructor\",\"fields\":[\"name\",\"priority\"]}");
+
+            // ASSERT
+            String text = disk("Task.java");
+            assertTrue(text.contains("public Task(String name, int priority) {"), text);
+        }
+
+        @Test
+        void shouldGenerateToStringForARecordThatDeclaresNone() throws ToolFailure, IOException {
+            // ACT
+            call(tool(), "{\"symbol\":\"com.example.Point\",\"action\":\"toString\"}");
+
+            // ASSERT
+            String text = disk("Point.java");
+            assertTrue(text.contains("public String toString() {"), text);
+        }
+
+        @Test
+        void shouldRefuseEqualsAndHashCodeThatExistUnlessReplaced() throws ToolFailure, IOException {
+            // ARRANGE
+            String arguments = "{\"symbol\":\"com.example.Task\",\"action\":\"equalsHashCode\",\"fields\":[\"name\"]";
+            call(tool(), arguments + "}");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class, () -> call(tool(), arguments + "}"));
+            call(tool(), "{\"symbol\":\"com.example.Task\",\"action\":\"equalsHashCode\",\"fields\":[\"name\",\"priority\"],"
+                         + "\"replace\":true}");
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("equals(Object), hashCode() exists already"), failure.getMessage());
+            String text = disk("Task.java");
+            assertTrue(text.contains("priority == other.priority"), text);
+            assertEquals(text.indexOf("public int hashCode()"), text.lastIndexOf("public int hashCode()"), text);
+        }
+
+        @Test
+        void shouldGenerateToString() throws ToolFailure, IOException {
+            // ACT
+            call(tool(), "{\"symbol\":\"com.example.Task\",\"action\":\"toString\"}");
+
+            // ASSERT
+            String text = disk("Task.java");
+            assertTrue(text.contains("public String toString() {"), text);
+            assertTrue(text.contains("Task [name="), text);
+        }
+
+        @Test
+        void shouldImplementEveryAbstractMethod() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(tool(), "{\"symbol\":\"com.example.Chore\",\"action\":\"override\"}");
+
+            // ASSERT
+            String text = disk("Chore.java");
+            assertTrue(text.contains("public int cost() {"), text);
+            assertTrue(text.contains("public void run() {"), text);
+            assertFalse(result.has("errors"), result.toString());
+        }
+
+        @Test
+        void shouldRefuseEqualsAndHashCodeForARecord() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"symbol\":\"com.example.Point\",\"action\":\"equalsHashCode\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("is a record"), failure.getMessage());
+        }
+
+        @Test
+        void shouldInsertAfterTheNamedMember() throws ToolFailure, IOException {
+            // ACT
+            call(tool(),
+                 "{\"symbol\":\"com.example.Task\",\"action\":\"accessors\",\"fields\":[\"name\"],\"setters\":false,"
+                         + "\"after\":\"name\"}");
+
+            // ASSERT
+            String text = disk("Task.java");
+            int getter = text.indexOf("public String getName()");
+            assertTrue(getter > text.indexOf("private String name;"), text);
+            assertTrue(getter < text.indexOf("private int priority;"), text);
+        }
+
+        @Test
+        void shouldOnlyShowTheDiffInAPreview() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(tool(),
+                                           "{\"symbol\":\"com.example.Task\",\"action\":\"toString\",\"preview\":true}");
+
+            // ASSERT
+            assertEquals(TASK, disk("Task.java"));
+            assertTrue(diff(result, "Task.java").contains("public String toString() {"), result.toString());
+        }
+
+        @Test
+        void shouldBeUndoable() throws ToolFailure, CoreException, IOException {
+            // ARRANGE
+            call(tool(), "{\"symbol\":\"com.example.Task\",\"action\":\"toString\"}");
+
+            // ACT
+            RefactoringCore.getUndoManager().performUndo(null, new NullProgressMonitor());
+
+            // ASSERT
+            assertEquals(TASK, disk("Task.java"));
+        }
+
+        private ApplySourceActionTool tool() {
+            return new ApplySourceActionTool(EditToolsTest.this.environment);
+        }
+    }
+
+    @Nested
     class OrganizeImports {
 
         @Test
