@@ -11,13 +11,21 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IFolder;
+import org.eclipse.core.resources.ProjectScope;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.debug.core.DebugPlugin;
+import org.eclipse.jdt.core.IClasspathEntry;
+import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.ITextOperationTarget;
@@ -37,6 +45,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.osgi.service.prefs.BackingStoreException;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -1044,6 +1053,148 @@ class EditToolsTest {
 
             // ASSERT
             assertTrue(failure.getMessage().contains("visibility does not apply"), failure.getMessage());
+        }
+    }
+
+    @Nested
+    class CreateType {
+
+        @Test
+        void shouldCreateAClassWithItsImports() throws ToolFailure, IOException {
+            // ACT
+            call(tool(),
+                 "{\"name\":\"com.example.Fresh\",\"kind\":\"class\",\"path\":\"/edit-tools\","
+                         + "\"interfaces\":[\"java.io.Serializable\"]}");
+
+            // ASSERT
+            String text = disk("Fresh.java");
+            assertTrue(text.startsWith("package com.example;"), text);
+            assertTrue(text.contains("import java.io.Serializable;"), text);
+            assertTrue(text.contains("public class Fresh implements Serializable {"), text);
+            assertFalse(text.contains("/**"), text);
+        }
+
+        @Test
+        void shouldCreateARecordInAMissingPackage() throws ToolFailure, IOException {
+            // ACT
+            JsonObject result = structured(tool(), "{\"name\":\"com.fresh.Point\",\"kind\":\"record\",\"path\":\"/edit-tools\"}");
+
+            // ASSERT
+            assertTrue(diskAt("com/fresh/Point.java").contains("public record Point() {"), result.toString());
+        }
+
+        @Test
+        void shouldRefuseAPackageNamedLikeAnExistingType() throws ToolFailure {
+            // ARRANGE
+            call(tool(), "{\"name\":\"com.example.Outer\",\"kind\":\"class\",\"path\":\"/edit-tools\"}");
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"name\":\"com.example.Outer.Inner\",\"kind\":\"class\",\"path\":\"/edit-tools\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("com.example.Outer is a type"), failure.getMessage());
+            assertFalse(project().project().getFolder("src/com/example/Outer").exists());
+        }
+
+        @Test
+        void shouldAddTheTypeCommentWhenTheProjectAsksForComments() throws ToolFailure, IOException, BackingStoreException {
+            // ARRANGE
+            IEclipsePreferences preferences = new ProjectScope(project().project()).getNode("org.eclipse.jdt.ui");
+            preferences.put("org.eclipse.jdt.ui.javadoc", "true");
+            preferences.flush();
+
+            // ACT
+            call(tool(), "{\"name\":\"com.example.Commented\",\"kind\":\"interface\",\"path\":\"/edit-tools\"}");
+
+            // ASSERT
+            String text = disk("Commented.java");
+            assertTrue(text.indexOf("/**") < text.indexOf("public interface Commented"), text);
+        }
+
+        @Test
+        void shouldRefuseAnExistingType() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"name\":\"com.example.Greeter\",\"kind\":\"class\",\"path\":\"/edit-tools\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("exists already"), failure.getMessage());
+        }
+
+        @Test
+        void shouldListTheSourceFoldersWhenThePathNamesNone() throws CoreException {
+            // ARRANGE
+            IFolder second = project().project().getFolder("src2");
+            second.create(true, true, new NullProgressMonitor());
+            IJavaProject javaProject = project().javaProject();
+            List<IClasspathEntry> classpath = new ArrayList<>(List.of(javaProject.getRawClasspath()));
+            classpath.add(JavaCore.newSourceEntry(second.getFullPath()));
+            javaProject.setRawClasspath(classpath.toArray(IClasspathEntry[]::new), new NullProgressMonitor());
+
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"name\":\"com.example.Where\",\"kind\":\"class\",\"path\":\"/edit-tools\"}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("/edit-tools/src2"), failure.getMessage());
+        }
+
+        @Test
+        void shouldOnlyShowTheFileInAPreview() throws ToolFailure {
+            // ACT
+            JsonObject result = structured(tool(),
+                                           "{\"name\":\"com.example.Later\",\"kind\":\"enum\",\"path\":\"/edit-tools\","
+                                                   + "\"preview\":true}");
+
+            // ASSERT
+            assertFalse(file("Later.java").exists());
+            assertTrue(diff(result, "Later.java").contains("+public enum Later {"), result.toString());
+        }
+
+        @Test
+        void shouldBeUndoable() throws ToolFailure, CoreException {
+            // ARRANGE
+            call(tool(), "{\"name\":\"com.example.Gone\",\"kind\":\"class\",\"path\":\"/edit-tools\"}");
+
+            // ACT
+            RefactoringCore.getUndoManager().performUndo(null, new NullProgressMonitor());
+
+            // ASSERT
+            assertFalse(file("Gone.java").exists());
+        }
+
+        @Test
+        void shouldRemoveTheParentPackagesItCreatedOnUndo() throws ToolFailure, CoreException {
+            // ARRANGE
+            call(tool(), "{\"name\":\"com.example.deep.nested.Gone\",\"kind\":\"class\",\"path\":\"/edit-tools\"}");
+
+            // ACT
+            RefactoringCore.getUndoManager().performUndo(null, new NullProgressMonitor());
+
+            // ASSERT
+            assertFalse(project().project().getFolder("src/com/example/deep").exists());
+            assertTrue(project().project().getFolder("src/com/example").exists());
+        }
+
+        @Test
+        void shouldRefuseModifiersThatExcludeEachOther() {
+            // ACT
+            ToolFailure failure = assertThrows(ToolFailure.class,
+                                               () -> call(tool(),
+                                                          "{\"name\":\"com.example.Both\",\"kind\":\"class\",\"path\":\"/edit-tools\","
+                                                                  + "\"modifiers\":[\"public\",\"abstract\",\"final\"]}"));
+
+            // ASSERT
+            assertTrue(failure.getMessage().contains("abstract and final exclude each other"), failure.getMessage());
+            assertFalse(file("Both.java").exists());
+        }
+
+        private CreateTypeTool tool() {
+            return new CreateTypeTool(EditToolsTest.this.environment);
         }
     }
 

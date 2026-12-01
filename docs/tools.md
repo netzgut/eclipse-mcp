@@ -1,6 +1,6 @@
 # Tools
 
-The server offers 46 tools in five tiers.
+The server offers 47 tools in five tiers.
 A disabled tier's tools are not offered at all.
 
 [settings.md](settings.md) describes the tiers.
@@ -441,6 +441,27 @@ Extracts code into a new method, local variable or constant.
 - `visibility` sets the visibility of a new method or constant, `private` by default.
   A constant in an interface is always public.
 - Code Eclipse cannot extract, such as half a statement, is refused with Eclipse's message.
+
+### `create_type`
+
+Creates a new Java type in its own file, as Eclipse's New Type wizard writes it.
+
+- `name` is the qualified name, such as `com.x.Foo`. A missing package is created.
+- `kind` is `class`, `interface`, `record`, `enum` or `annotation`.
+- `path` names the project, or a source folder or anything inside one.
+  A project with more than one source folder needs the folder; the refusal lists them.
+- `superclass`, for a class, and `interfaces` take qualified names, type arguments allowed.
+  They are imported, unless the simple name would clash.
+- `modifiers` defaults to `public`.
+  Modifiers that exclude each other or do not fit the kind are refused, such as `abstract final`, or `final` on an interface.
+- An existing type of that name, or an existing file, is refused.
+- A package named like an existing type, such as `com.x.Outer` in `com.x.Outer.Inner`, is refused.
+  `create_type` creates top-level types only.
+- The file uses the project's formatter.
+  It gets the file and type comment templates only when the project has _Automatically add comments_ on, as in Eclipse.
+- `preview: true` shows the file without creating it.
+
+Edit > Undo in Eclipse deletes the file again, and each package folder it created.
 
 ### `organize_imports`
 
