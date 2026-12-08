@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: MCP Server for Eclipse
 Bundle-SymbolicName: net.netzgut.eclipse.mcp;singleton:=true
-Bundle-Version: 0.2.0.qualifier
+Bundle-Version: 0.3.0.qualifier
 Bundle-Vendor: Netzgut GmbH
 Bundle-License: Apache-2.0
 Automatic-Module-Name: net.netzgut.eclipse.mcp
