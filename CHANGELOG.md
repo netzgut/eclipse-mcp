@@ -1,5 +1,60 @@
 # Changelog
 
+## v0.3.0 - 2026-12-08
+
+51 tools, up from 42.
+
+### Read
+
+- `read_error_log` reads the Eclipse error log, newest first.
+  It needs the new setting _The agent may read the error log_, which is off by default.
+  It filters by severity, plug-in id and time.
+  Each result carries a log mark, and a later call with it returns only the newer entries.
+  Passwords, tokens, authorization values and the server token are masked.
+- `get_problems` takes `baseline: true` and returns an id.
+  A later call with `since` lists only the problems added since, and counts the fixed ones.
+- `get_project_settings` shows the settings that decide how code is written.
+  It covers compliance, `--release`, preview features, the JRE, the encoding, null analysis and annotation processing.
+  Each value says whether the project or the workspace sets it.
+- `get_source` returns the source of a type or member by qualified name, library types included.
+  Without attached source it returns the outline of the class file.
+- `find_implementations` lists the subtypes of a type, or the methods that override a method.
+  `lambdas: true` adds the lambdas and method references of a functional interface.
+
+### Edit
+
+- `create_type` creates a class, interface, record, enum or annotation in its own file.
+  The file follows the project's code templates and formatter.
+  A missing package is created.
+- `apply_source_action` generates overrides, getters and setters, constructors, `equals` and `hashCode`, and `toString`.
+  It does what Eclipse's _Source_ menu does.
+  A member that exists already is refused unless `replace` is set.
+- `clean_up` runs Eclipse's Clean Up on a file, folder or project.
+  It uses the project's profile or a named one, and counts the files each clean-up changed.
+  More than 200 files need `acceptLarge`.
+
+### Debugging
+
+- `get_threads` lists the threads of a debug launch without suspending anything.
+  `dump: true` adds stacks and monitors, and reports deadlocks.
+- `set_breakpoint` sets watchpoints on a field, for modification, access or both.
+- `set_breakpoint` sets class load breakpoints with `classLoad`.
+- `set_variable` sets a local, a field or an array element in a stopped frame.
+  The value is a Java expression, and Java's assignment rules apply.
+- `resume` takes `drop_to_frame` and runs a frame's method again from its start.
+
+### Changed
+
+- `get_outline` also reads class files.
+- `get_definition` and `get_javadoc` point to `get_source`.
+
+### Fixed
+
+- `extract_code` no longer finds a name inside a longer name, such as `count` inside `discount`.
+- `extract_code` finds code whether or not it has spaces next to punctuation.
+- When Eclipse refuses a `move_symbol` into a new package, the package is removed again.
+- A notification closes when you click its link, such as _Enable for this workspace_.
+
 ## v0.2.0 - 2026-11-29
 
 42 tools, up from 26.
