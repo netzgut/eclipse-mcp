@@ -26,7 +26,9 @@ public final class ExtractCodeTool extends JdtTool {
     private static final String DESCRIPTION =
         "Extracts Java code into a new method, local variable or constant with Eclipse's extract refactorings. "
                                               + "text is the exact code, and must occur exactly once between startLine and endLine; any run "
-                                              + "of whitespace matches any other, so code over several lines can be given on one. Only that "
+                                              + "of whitespace matches any other, so code over several lines can be given on one, and "
+                                              + "whitespace next to punctuation is optional. A name in the text never matches part of a "
+                                              + "longer name. Only that "
                                               + "occurrence is replaced, unless replaceAll is set. Code Eclipse cannot extract, such as half "
                                               + "a statement, is refused with Eclipse's message. The change is saved and can be undone with "
                                               + "Edit > Undo in Eclipse. Returns the diff and the compile errors in the changed file "

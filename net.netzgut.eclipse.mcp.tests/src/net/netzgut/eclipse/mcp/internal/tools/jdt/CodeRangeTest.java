@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
@@ -71,6 +73,43 @@ class CodeRangeTest {
 
         // ASSERT
         assertEquals("return sum\r\n            * 2;", source.substring(range.offset(), range.offset() + range.length()));
+    }
+
+    @Test
+    void shouldNotMatchInsideAnIdentifier() throws ToolFailure {
+        // ARRANGE
+        String source = "int discount = count + 1;\n";
+
+        // ACT
+        CodeRange range = CodeRange.find(source, 1, 1, "count");
+
+        // ASSERT
+        assertEquals(source.indexOf(" count") + 1, range.offset());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|',
+               value = { "call(a, b);|call(a,b)", //
+                         "call(a,b);|call( a , b )",
+                         "x = y+1;|y + 1",
+                         "x = y + 1;|y+1",
+                         "list.get(0).size();|list . get ( 0 ) . size()" })
+    void shouldMatchWithOrWithoutWhitespaceNextToPunctuation(String source, String text) throws ToolFailure {
+        // ACT
+        CodeRange range = CodeRange.find(source, 1, 1, text);
+
+        // ASSERT
+        assertEquals(text.replace(" ", ""),
+                     source.substring(range.offset(), range.offset() + range.length()).replace(" ", ""));
+    }
+
+    @Test
+    void shouldKeepTwoOperatorsApartThatTheTextSeparates() {
+        // ACT
+        ToolFailure failure = assertThrows(ToolFailure.class, () -> CodeRange.find("x = a++ + b;\n", 1, 1, "a + + b"));
+
+        // ASSERT
+        assertTrue(failure.getMessage().startsWith("The text is not in lines 1 to 1."), failure.getMessage());
     }
 
     @Test

@@ -1,28 +1,29 @@
 package net.netzgut.eclipse.mcp.internal.tools.jdt;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import net.netzgut.eclipse.mcp.internal.protocol.ToolFailure;
 
 /// The code `extract_code` names: a text that occurs exactly once within a range of lines.
 ///
 /// Any run of whitespace in the text matches any run of whitespace in the source, so a statement that spans several
-/// lines can be given on one. Leading and trailing whitespace is ignored.
+/// lines can be given on one. Next to punctuation, whitespace is optional on both sides, so `foo(a,b)` matches
+/// `foo(a, b)`. Leading and trailing whitespace is ignored. A match never starts or ends inside an identifier.
 ///
 /// @param offset the 0-based offset of the code in the source
 /// @param length the length of the code in the source
 @NullMarked
 record CodeRange(int offset, int length) {
 
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern TOKEN      = Pattern.compile("\\p{javaJavaIdentifierPart}+|\\S");
     private static final Pattern LINE_BREAK = Pattern.compile("\r\n|\r|\n");
+    private static final String  OPERATORS  = "+-*/%<>=!&|^~?:";
 
     /// Finds `text` within the lines from `startLine` to `endLine`, both 1-based and included.
     ///
@@ -65,11 +66,57 @@ record CodeRange(int offset, int length) {
         return found;
     }
 
+    /// The pattern of the text. A word at either end of the text must not continue in the source.
     private static Pattern pattern(String text) {
-        String regex = Arrays.stream(WHITESPACE.split(text)) //
-                             .map(Pattern::quote)
-                             .collect(Collectors.joining("\\s+"));
-        return Pattern.compile(regex);
+        Matcher tokens = TOKEN.matcher(text);
+        StringBuilder regex = new StringBuilder();
+        @Nullable String previous = null;
+        int previousEnd = 0;
+        while (tokens.find()) {
+            String token = tokens.group();
+            if (previous == null) {
+                if (isWord(token)) {
+                    regex.append("(?<!\\p{javaJavaIdentifierPart})");
+                }
+            }
+            else {
+                regex.append(gap(previous, token, tokens.start() > previousEnd));
+            }
+
+            regex.append(Pattern.quote(token));
+            previous = token;
+            previousEnd = tokens.end();
+        }
+
+        if (previous != null && isWord(previous)) {
+            regex.append("(?!\\p{javaJavaIdentifierPart})");
+        }
+
+        return Pattern.compile(regex.toString());
+    }
+
+    /// The whitespace between two tokens: required between two words, optional next to punctuation. Two operator
+    /// characters keep the spacing of the text, so `+ +` does not match `++`, nor `++` match `+ +`.
+    private static String gap(String before, //
+                              String after,
+                              boolean separated) {
+        if (isWord(before) && isWord(after)) {
+            return "\\s+";
+        }
+
+        if (isOperator(before) && isOperator(after)) {
+            return separated ? "\\s+" : "";
+        }
+
+        return "\\s*";
+    }
+
+    private static boolean isOperator(String token) {
+        return OPERATORS.indexOf(token.charAt(0)) >= 0;
+    }
+
+    private static boolean isWord(String token) {
+        return Character.isJavaIdentifierPart(token.charAt(0));
     }
 
     /// The offset at which each line starts. A source that ends with a line break has no empty line after it.

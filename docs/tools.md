@@ -434,6 +434,9 @@ Extracts code into a new method, local variable or constant.
 - `text` is the exact code, such as `price * count`.
   - It must occur exactly once in those lines.
   - Any run of whitespace matches any other, so code over several lines can be given on one.
+  - Whitespace next to punctuation is optional, so `foo(a,b)` matches `foo(a, b)`.
+    Two operators keep the spacing of the text, so `+ +` does not match `++`.
+  - A name in the text never matches part of a longer name: `count` does not match inside `discount`.
   - A text that is missing, or there twice, is refused with the lines as they are now.
 - `kind` is `method`, `variable` or `constant`, and `name` is the new name.
 - Only the named code is replaced.
