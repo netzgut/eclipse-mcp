@@ -25,27 +25,14 @@ final class Notifications {
 
     /// Shows a message with a link to the preference page.
     static void showProblem(String message) {
-        asyncOnDisplay(display -> NotificationPopup.forDisplay(display) //
-                                                   .title(TITLE, true) //
-                                                   .content(parent -> body(parent,
-                                                                           message,
-                                                                           "Open preferences",
-                                                                           Notifications::openPreferences)) //
-                                                   .open());
+        asyncOnDisplay(display -> popup(display, message, "Open preferences", Notifications::openPreferences).open());
     }
 
     /// Offers to enable the server for this workspace.
     static void offerEnable(Runnable enable) {
         String message = "Coding agents such as Claude Code can use this workspace through the MCP server. "
                          + "It is off until you enable it.";
-        asyncOnDisplay(display -> NotificationPopup.forDisplay(display) //
-                                                   .title(TITLE, true) //
-                                                   .content(parent -> body(parent,
-                                                                           message,
-                                                                           "Enable for this workspace",
-                                                                           enable)) //
-                                                   .delay(30_000) //
-                                                   .open());
+        asyncOnDisplay(display -> popup(display, message, "Enable for this workspace", enable).delay(30_000).open());
     }
 
     /// Offers to switch on the debug tier, which is off in a workspace that stored its tiers before the tier existed.
@@ -53,14 +40,7 @@ final class Notifications {
         String message = "The MCP server has a new permission tier, Debug. "
                          + "It lets the agent set breakpoints, read and control debug launches, and evaluate "
                          + "expressions. It is off in this workspace until you switch it on.";
-        asyncOnDisplay(display -> NotificationPopup.forDisplay(display) //
-                                                   .title(TITLE, true) //
-                                                   .content(parent -> body(parent,
-                                                                           message,
-                                                                           "Switch on the debug tier",
-                                                                           enable)) //
-                                                   .delay(30_000) //
-                                                   .open());
+        asyncOnDisplay(display -> popup(display, message, "Switch on the debug tier", enable).delay(30_000).open());
     }
 
     /// Opens Preferences > MCP Server.
@@ -70,6 +50,16 @@ final class Notifications {
                                                                            null,
                                                                            null)
                                                  .open());
+    }
+
+    /// A popup with the message and a link. A click on the link closes the popup and runs the action.
+    static NotificationPopup.Builder popup(Display display, //
+                                           String message,
+                                           String linkText,
+                                           Runnable action) {
+        return NotificationPopup.forDisplay(display) //
+                                .title(TITLE, true) //
+                                .content(parent -> body(parent, message, linkText, action));
     }
 
     private static Composite body(Composite parent, //
@@ -84,7 +74,11 @@ final class Notifications {
 
         Link link = new Link(body, SWT.NONE);
         link.setText("<a>" + linkText + "</a>");
-        link.addListener(SWT.Selection, _ -> action.run());
+        link.addListener(SWT.Selection, _ -> {
+            // The popup has done its job once its link is followed
+            link.getShell().close();
+            action.run();
+        });
 
         return body;
     }
