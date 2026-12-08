@@ -388,6 +388,7 @@ Moves a Java element with Eclipse's move refactoring and updates every reference
   - `sourceFolder` names a source folder in another folder or project; by default the type stays in its own.
   - A missing package is created as a step of its own, so _Edit > Undo_ takes two steps.
     A preview of such a move is refused, because the package does not exist yet.
+    When Eclipse refuses the move, the created package is removed again.
   - A file that holds more than one type is refused: the move would take them all.
   - A destination that already holds a file of the same name is refused.
 - A static method, field or constant moves to `targetType`, given by its full name.

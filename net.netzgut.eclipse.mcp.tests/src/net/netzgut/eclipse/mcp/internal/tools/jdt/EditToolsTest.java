@@ -439,7 +439,37 @@ class EditToolsTest {
         }
 
         @Test
-        void shouldMoveATypeToAPackageInAnotherProject() throws ToolFailure, CoreException, IOException {
+        void shouldRemoveTheCreatedPackageWhenTheMoveIsRefused() {
+            // ARRANGE
+            editWithoutSaving("App.java");
+
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.fresh\"}"));
+
+            // ASSERT
+            assertFalse(project().project().getFolder("src/com/fresh").exists(), failure.getMessage());
+        }
+
+        @Test
+        void shouldSayNothingWasChangedWhenTheMoveIsRefused() {
+            // ARRANGE
+            editWithoutSaving("App.java");
+
+            // ACT
+            ToolFailure failure =
+                assertThrows(ToolFailure.class,
+                             () -> call(new MoveSymbolTool(EditToolsTest.this.environment),
+                                        "{\"symbol\":\"com.example.Greeter\",\"package\":\"com.fresh\"}"));
+
+            // ASSERT
+            assertFalse(failure.getMessage().contains("was created"), failure.getMessage());
+        }
+
+        @Test
+        void shouldMoveATypeToAPackageInAnotherProject()throws ToolFailure, CoreException, IOException {
             try (TestJavaProject other = new TestJavaProject("edit-tools-other")) {
                 // ARRANGE
                 other.write("com/shared/Shared.java", "package com.shared;\n\npublic class Shared {\n}\n");
